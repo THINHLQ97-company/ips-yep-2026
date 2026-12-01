@@ -86,7 +86,7 @@
   var SPK_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>';
   var SPK_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
   function race(stage) {
-    var SFX = window.YEPSfx || { tick: function () {}, whoosh: function () {}, finalists: function () {}, countdown: function () {}, startDrums: function () {}, setTempo: function () {}, stopDrums: function () {}, fanfare: function () {}, applause: function () {}, toggle: function () { return false; }, enabled: false, unlock: function () {} };
+    var SFX = window.YEPSfx || { tick: function () {}, whoosh: function () {}, finalists: function () {}, countdown: function () {}, startDrums: function () {}, setTempo: function () {}, stopDrums: function () {}, startWait: function () {}, setUrgent: function () {}, stopWait: function () {}, fanfare: function () {}, applause: function () {}, toggle: function () { return false; }, enabled: false, unlock: function () {} };
     // LEN = length of the track in world px; VIEW = length of the 3D plane actually drawn (a window that scrolls with the camera)
     var LEN = 7000, VIEW = 2600, START = 120, FINISH = 400, LANE = 120;
     stage.innerHTML =
@@ -152,7 +152,7 @@
       phase: function () { return phase; },
       /* stop wherever the draw is (e.g. the server refused the race) and go back to idle */
       abort: function () {
-        clearInterval(clock); clock = null; waiting = null; running = false; phase = '';
+        clearInterval(clock); clock = null; waiting = null; running = false; phase = ''; SFX.stopWait();
         nextBtn.classList.remove('on'); callup.classList.remove('on', 'done', 'urgent'); callup.innerHTML = ''; zone.classList.remove('calling');
       },
       /* the BTC's second click (button, click on the stage, or Space): resolves the pause between the two rounds */
@@ -209,6 +209,7 @@
           }).join('') + '</div>';
         callup.classList.add('on');
         hint.innerHTML = 'Mời các mã số trên lên sân khấu!';
+        SFX.unlock(); SFX.startWait();
         var cards = Array.prototype.slice.call(callup.querySelectorAll('.cu-card'));
         var arc = callup.querySelector('[data-k=arc]'), left = callup.querySelector('[data-k=left]');
         var C = 2 * Math.PI * 52; arc.style.strokeDasharray = C;
@@ -225,10 +226,10 @@
             left.textContent = s;
             arc.style.strokeDashoffset = (C * (1 - ms / (sec * 1000))).toFixed(1);
             callup.classList.toggle('urgent', s <= 10);
-            if (s < lastSec) { lastSec = s; if (s <= 10 && s > 0) SFX.tick(); }
+            if (s < lastSec) { lastSec = s; if (s <= 10) SFX.setUrgent(true); }
             if (ms > 0) return;
             clearInterval(clock); clock = null;
-            SFX.whoosh();
+            SFX.stopWait(); SFX.whoosh();
             callup.classList.add('done'); left.textContent = '0';
             title('Hết giờ', 'Bấm vào mã không có mặt để loại');
             hint.innerHTML = 'Hết 1 phút. <b>Bấm vào mã vắng mặt để loại</b>, xong bấm chạy đua.';

@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var KEY = 'yep-sound';
-  var ctx = null, master = null, drumTimer = null;
+  var ctx = null, master = null, drumTimer = null, waitTimer = null;
   var enabled = true;
   try { enabled = localStorage.getItem(KEY) !== 'off'; } catch (e) { /* private mode */ }
 
@@ -40,7 +40,7 @@
     toggle: function () {
       enabled = !enabled;
       try { localStorage.setItem(KEY, enabled ? 'on' : 'off'); } catch (e) { /* ignore */ }
-      if (!enabled) { S.stopDrums(); if (ctx) ctx.suspend(); } else { ac(); }
+      if (!enabled) { S.stopDrums(); S.stopWait(); if (ctx) ctx.suspend(); } else { ac(); }
       return enabled;
     },
     unlock: function () { ac(); },
@@ -78,6 +78,26 @@
       }, 60);
     },
     setTempo: function (p) { S._tempo = 0.48 - 0.30 * Math.max(0, Math.min(1, p)); },
+    /* call-up minute: game-show waiting loop (tick-tock + bass + arpeggio over C-Am-F-G); setUrgent(true) for the last seconds */
+    startWait: function () {
+      S.stopWait(); var c = ac(); if (!c) return;
+      var next = c.currentTime + 0.05, step = 0;
+      var prog = [[130.81, [261.63, 329.63, 392.00]], [110.00, [220.00, 261.63, 329.63]], [87.31, [174.61, 220.00, 261.63]], [98.00, [196.00, 246.94, 293.66]]];
+      S._urgent = false;
+      waitTimer = setInterval(function () {
+        if (!enabled || !ctx) return;
+        while (next < ctx.currentTime + 0.3) {
+          var len = S._urgent ? 0.18 : 0.25, k = step % 8, ch = prog[Math.floor(step / 8) % 4], up = S._urgent ? 2 : 1;
+          if (k % 2 === 0) tone(k % 4 === 0 ? 1800 : 1250, 'sine', next, 0.001, 0.04, 0.12);   // tick-tock
+          if (k === 0 || k === 4) tone(ch[0], 'triangle', next, 0.01, len * 3, 0.24);           // bass
+          tone(ch[1][[0, 1, 2, 1][k % 4]] * (k >= 4 ? 2 : 1) * up, 'square', next, 0.005, len * 0.8, 0.04);   // arpeggio
+          if (S._urgent && k % 2) noise(next, 0.04, 0.09, 7000, 0, 0.7);                       // hi-hat when time runs out
+          next += len; step++;
+        }
+      }, 60);
+    },
+    setUrgent: function (on) { S._urgent = !!on; },
+    stopWait: function () { if (waitTimer) { clearInterval(waitTimer); waitTimer = null; } },
     stopDrums: function () { if (drumTimer) { clearInterval(drumTimer); drumTimer = null; } },
     /* finish line: fanfare + cymbal */
     fanfare: function () {
