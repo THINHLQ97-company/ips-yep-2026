@@ -11,6 +11,7 @@ const DEFAULT_SETTINGS = {
   eventName: 'IPS Year End Party 2026',
   theme: 'The Other Way',
   themeVi: 'Mở lối đi riêng',
+  themeRevealAt: '',        // 'YYYY-MM-DDTHH:mm' Vietnam time; the theme stays hidden on public pages until then (empty = hidden)
   eventDate: '26.12.2026',
   venue: 'METROPOLE, HCMC',
   votingOpen: false,

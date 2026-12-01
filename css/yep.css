@@ -367,3 +367,12 @@ body.voting-open .status-pill.open { box-shadow: 0 0 0 1.5px rgba(159,240,90,.6)
 [data-visual-preset="official"] .m-only { display: none; }
 
 @media (max-width: 900px) { [data-visual-preset="official"] .cta-row .d-only { display: inline-flex !important; } }
+
+/* Before the theme reveal time (set in the dashboard) the hero shows only a big "Year End Party 2026". */
+.pre-reveal .page-hero .eyebrow [data-f="eventName"], .pre-reveal .page-hero .eyebrow i, .pre-reveal .page-hero .vi, .pre-reveal .page-hero .road-line { display: none !important; }
+.page-hero .theme-title.big { font-size: min(6.4vw, 10.5vh); line-height: 1.04; white-space: normal; }
+[data-visual-preset="official"] .page-hero .theme-title.big { font-size: clamp(40px, min(5.4vw, 9.6vh), 112px); line-height: 1.04; }
+[data-visual-preset="official"] .page-hero .theme-title.big .hl { font-size: 1em; }
+@media (max-width: 900px) {
+  .page-hero .theme-title.big, [data-visual-preset="official"] .page-hero .theme-title.big { font-size: clamp(30px, 9.5vw, 76px); }
+}

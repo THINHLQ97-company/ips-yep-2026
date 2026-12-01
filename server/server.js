@@ -33,9 +33,12 @@ const store = createStore(env, DATA_DIR);
 const db = store.db;
 let SESSION_SECRET = '';   // set in start(), once the store has loaded
 
-const DEPTS = ['Ban Giám Đốc', 'Phòng Kế Toán', 'Khối Vận Hành', 'Khối Hỗ Trợ', 'Khối CNTT', 'Phòng Pháp Chế', 'Marketing', 'Khối Kinh Doanh', 'Green View', 'Mỹ Khang', 'Galaxy 9', 'Grand Riverside', 'Garden Plaza', 'Calla Garden', 'La Casa', 'Riverside', 'Lucky Palace', 'Him Lam CL', 'Lavila', 'Saigon Asiana', 'Sunrise Riverside', 'Tresor', 'The Habitat', 'Hưng Phúc'];
-const TYPES = ['IPS', 'FIFA'];   // only IPS staff pick a department
-const DEPT_TYPE = 'IPS';
+const DEPTS = ['Ban Giám Đốc', 'Phòng Kế Toán', 'Khối Vận Hành', 'Khối Hỗ Trợ', 'Khối CNTT', 'Phòng Pháp Chế', 'Marketing', 'Khối Kinh Doanh', 'FIFA', 'Green View', 'Mỹ Khang', 'Galaxy 9', 'Grand Riverside', 'Garden Plaza', 'Calla Garden', 'La Casa', 'Riverside', 'Lucky Palace', 'Him Lam CL', 'Lavila', 'Saigon Asiana', 'Sunrise Riverside', 'Tresor', 'The Habitat', 'Hưng Phúc'];
+// The form asks only for the department; FIFA is one entry in the list. `type` is kept on each record for older data and reports.
+const typeOf = (dept) => dept === 'FIFA' ? 'FIFA' : 'IPS';
+const deptOf = (a) => a.dept || (a.type && a.type !== 'IPS' ? a.type : '');   // older FIFA/Sakura records had no department
+// lucky draw: finalists get one minute to come up on stage before absent codes can be removed (CALL_UP_SECONDS only for tests/rehearsal)
+const CALL_UP_MS = Math.max(0, Number(env.CALL_UP_SECONDS === undefined || env.CALL_UP_SECONDS === '' ? 60 : env.CALL_UP_SECONDS) || 0) * 1000;
 
 /* ── helpers ── */
 const now = () => Date.now();
@@ -54,14 +57,13 @@ const isUpload = (u) => /^\/uploads\/[\w.-]+$/.test(String(u || ''));
 const titleCase = (s) => str(s, 80).normalize('NFC').toLocaleLowerCase('vi').replace(/(^|[\s\-\/(])(\p{L})/gu, (m, sep, ch) => sep + ch.toLocaleUpperCase('vi'));
 const nameKey = (a) => titleCase(a.name) + '|' + (a.type || '') + '|' + (a.dept || '');
 function validate(b) {
-  const v = { name: titleCase(b.name), phone: normPhone(b.phone), title: titleCase(b.title), type: str(b.type, 20), dept: str(b.dept, 60) };
+  const v = { name: titleCase(b.name), phone: normPhone(b.phone), title: '', dept: str(b.dept, 60) };
+  if (!v.dept && str(b.type, 20) === 'FIFA') v.dept = 'FIFA';   // a page opened before the update still sends the old unit field
   if (v.name.length < 2) return [null, 'Vui lòng nhập họ và tên.'];
   if (!v.phone) return [null, 'Vui lòng nhập số điện thoại.'];
   if (!isPhone(v.phone)) return [null, 'Số điện thoại không hợp lệ. Vui lòng nhập số di động 10 số, VD: 0912 345 678.'];
-  if (v.title.length < 2) return [null, 'Vui lòng nhập chức vụ.'];
-  if (!TYPES.includes(v.type)) return [null, 'Vui lòng chọn đơn vị.'];
-  if (v.type === DEPT_TYPE) { if (!DEPTS.includes(v.dept)) return [null, 'Vui lòng chọn khối/phòng ban/dự án.']; }
-  else v.dept = '';   // FIFA: no department
+  if (!DEPTS.includes(v.dept)) return [null, 'Vui lòng chọn khối/phòng ban/dự án.'];
+  v.type = typeOf(v.dept);
   return [v, ''];
 }
 function freeCode() {
@@ -81,11 +83,22 @@ function createAttendee(v, source, sample) {
 const pub = (a) => a && { id: a.id, code: a.code, name: a.name, phone: a.phone || '', title: a.title || '', type: a.type, dept: a.dept, createdAt: a.createdAt };
 const revealed = () => db.winners.filter((w) => w.revealed || w.at <= now() - REVEAL_FALLBACK_MS);
 
+/* ── theme reveal: the theme stays off every public page until the time set in the dashboard (Vietnam time) ── */
+const revealMs = (s) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s.themeRevealAt || '') ? Date.parse(s.themeRevealAt + ':00+07:00') : 0;
+const themeOpen = () => { const t = revealMs(db.settings); return !!t && now() >= t; };
+const vnNow = () => new Date(now() + 7 * 3600e3).toISOString().slice(0, 16);
+let revealTimer = null;
+function scheduleReveal() {
+  clearTimeout(revealTimer); revealTimer = null;
+  const wait = revealMs(db.settings) - now();
+  if (wait > 0) revealTimer = setTimeout(() => { changed(false); scheduleReveal(); }, Math.min(wait + 500, 2 ** 31 - 1));
+}
+
 function publicStatus() {
   const s = db.settings, votes = {};
   for (const v of Object.values(db.votes)) votes[v.perf] = (votes[v.perf] || 0) + 1;
   return {
-    eventName: s.eventName, theme: s.theme, themeVi: s.themeVi, eventDate: s.eventDate, venue: s.venue,
+    eventName: s.eventName, themeOpen: themeOpen(), theme: themeOpen() ? s.theme : '', themeVi: themeOpen() ? s.themeVi : '', eventDate: s.eventDate, venue: s.venue,
     visualPreset: s.visualPreset, votingOpen: s.votingOpen, votesPerFloor: s.votesPerFloor, bg: s.bg, bgM: s.bgM, bgStage: s.bgStage,
     performances: s.performances, prizes: s.prizes, votes, totalVotes: Object.keys(db.votes).length,
     winners: revealed().map((w) => ({ id: w.id, code: w.code, name: w.name, dept: w.dept, tier: w.tier, tierName: w.tierName, item: w.item, at: w.at, status: w.status })),
@@ -95,7 +108,7 @@ function publicStatus() {
 
 /* ── live updates (SSE) ── */
 const clients = new Set();
-let pushTimer = null, adminDirty = false;
+let pushTimer = null, adminDirty = false, pendingDraw = null;
 function changed(admin) {
   adminDirty = adminDirty || !!admin;
   store.save();
@@ -240,8 +253,8 @@ function adminData() {
 function csv() {
   const perfs = Object.fromEntries(db.settings.performances.map((p) => [p.id, p.name]));
   const q = (s) => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
-  const head = ['Mã', 'Họ và tên', 'Số điện thoại', 'Chức vụ', 'Đơn vị', 'Khối/Phòng ban/Dự án', 'Nguồn', 'Giờ check-in', 'Số lần mở trang', 'Bình chọn', 'Giải thưởng'];
-  const rows = [...db.attendees].sort((a, b) => a.code.localeCompare(b.code)).map((a) => [a.code, a.name, a.phone ? '\t' + a.phone : '', a.title || '', a.type, a.dept || '', a.source === 'btc' ? 'BTC check-in hộ' : 'Tự check-in',
+  const head = ['Mã', 'Họ và tên', 'Số điện thoại', 'Khối/Phòng ban/Dự án', 'Nguồn', 'Giờ check-in', 'Số lần mở trang', 'Bình chọn', 'Giải thưởng'];
+  const rows = [...db.attendees].sort((a, b) => a.code.localeCompare(b.code)).map((a) => [a.code, a.name, a.phone ? '\t' + a.phone : '', deptOf(a), a.source === 'btc' ? 'BTC check-in hộ' : 'Tự check-in',
     new Date(a.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }), a.visits.length, perfs[(db.votes[a.id] || {}).perf] || '',
     db.winners.filter((w) => w.attendeeId === a.id && w.status === 'won').map((w) => w.tierName + ' – ' + w.item).join('; ')].map(q).join(','));
   return '﻿' + [head.map(q).join(','), ...rows].join('\r\n');
@@ -277,9 +290,9 @@ async function admin(req, res, url) {
     if (!v) return send(res, 400, { error: err });
     // same phone = same person: never a second code. Same name with another phone is only a warning.
     const same = phoneOwner(v.phone);
-    if (same) return send(res, 409, { error: `Số điện thoại này đã check-in: ${same.name} (${same.dept || same.type}), mã ${same.code}.` });
+    if (same) return send(res, 409, { error: `Số điện thoại này đã check-in: ${same.name} (${deptOf(same)}), mã ${same.code}.` });
     const dup = db.attendees.find((a) => nameKey(a) === nameKey(v));
-    if (dup && !body.force) return send(res, 409, { error: `Đã có ${dup.name} (${dup.dept || dup.type}) check-in, mã ${dup.code}, SĐT khác. Bấm lại để vẫn check-in nếu là người khác trùng tên.`, dup: true });
+    if (dup && !body.force) return send(res, 409, { error: `Đã có ${dup.name} (${deptOf(dup)}) check-in, mã ${dup.code}, SĐT khác. Bấm lại để vẫn check-in nếu là người khác trùng tên.`, dup: true });
     const a = createAttendee(v, 'btc');
     store.audit('BTC check-in hộ', 'BTC', a.code + ' ' + a.name);
     changed(true);
@@ -304,6 +317,11 @@ async function admin(req, res, url) {
       return send(res, 400, { error: 'Cài đặt giao diện không hợp lệ.' });
     const target = b.backgroundPreset || b.visualPreset || s.visualPreset;
     for (const k of ['eventName', 'theme', 'themeVi', 'eventDate', 'venue']) if (k in b) s[k] = str(b[k], 120);
+    if ('themeRevealAt' in b) {
+      const v = b.themeRevealAt === 'now' ? vnNow() : str(b.themeRevealAt, 20);
+      if (v && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) return send(res, 400, { error: 'Giờ công bố chủ đề không hợp lệ.' });
+      s.themeRevealAt = v;
+    }
     if ('publicUrl' in b) { const u = str(b.publicUrl, 300); if (u && !/^https?:\/\//.test(u)) return send(res, 400, { error: 'Link phải bắt đầu bằng https://' }); s.publicUrl = baseOf(u); }
     if ('votingOpen' in b) s.votingOpen = !!b.votingOpen;
     if ('votesPerFloor' in b) s.votesPerFloor = Math.max(1, Math.min(100, parseInt(b.votesPerFloor, 10) || 10));
@@ -315,6 +333,7 @@ async function admin(req, res, url) {
     if (Array.isArray(b.prizes)) s.prizes = b.prizes.slice(0, 20).map((x) => ({ id: str(x.id, 40) || 'z' + token(4), name: str(x.name, 60) || 'Giải', item: str(x.item, 80), count: Math.max(1, Math.min(500, parseInt(x.count, 10) || 1)),
       art: ARTS.includes(x.art) ? x.art : 'gift', color: isColor(x.color) ? x.color : '#ffc928', img: isUpload(x.img) ? x.img : '' }));
     store.audit('lưu cài đặt', 'BTC', Object.keys(b).join(', '));
+    scheduleReveal();
     changed(true);
     return send(res, 200, { ok: true, settings: s });
   }
@@ -327,6 +346,9 @@ async function admin(req, res, url) {
     await store.putUpload(name, ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg', buf);
     return send(res, 200, { url: '/uploads/' + name });
   }
+  // Lucky draw, in two calls. 1) /draw picks up to 8 finalists among everyone eligible. Their codes go on screen with a
+  // one-minute clock to come up on stage. 2) After the minute, /draw/run gets the codes that did not show up: they are
+  // recorded as absent (and leave the pool like any absent winner), and the server picks the winner among those present.
   if (p === '/admin/api/draw' && req.method === 'POST') {
     const b = await readJson(req), tier = db.settings.prizes.find((t) => t.id === b.tier);
     if (!tier) return send(res, 400, { error: 'Vui lòng chọn giải.' });
@@ -334,20 +356,38 @@ async function admin(req, res, url) {
     const out = new Set(db.winners.map((w) => w.attendeeId));
     const pool = db.attendees.filter((a) => !out.has(a.id));
     if (!pool.length) return send(res, 409, { error: 'Không còn người đủ điều kiện.' });
-    const w = pool[crypto.randomInt(pool.length)];   // the winner is chosen here, on the server, before any animation
-    const others = pool.filter((a) => a.id !== w.id);
-    for (let i = others.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [others[i], others[j]] = [others[j], others[i]]; }
-    const field = [w, ...others.slice(0, 7)].map((a) => a.code);
-    for (let i = field.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [field[i], field[j]] = [field[j], field[i]]; }
-    const row = { id: token(9), attendeeId: w.id, code: w.code, name: w.name, title: w.title || '', dept: w.dept || '', type: w.type, tier: tier.id, tierName: tier.name, item: tier.item, at: now(), status: 'won' };
-    db.winners.push(row);
-    store.audit('bốc thăm', 'BTC', `${tier.name}: ${w.code} ${w.name} (trong ${pool.length} người)`);
-    changed(true);
+    const shuffled = pool.slice();
+    for (let i = shuffled.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]; }
+    const field = shuffled.slice(0, 8);
+    pendingDraw = { id: token(9), tier: tier.id, at: now(), field: field.map((a) => a.id) };
+    store.audit('chọn mã vào đường đua', 'BTC', `${tier.name}: ${field.map((a) => a.code).join(', ')} (trong ${pool.length} người)`);
     // round 1 wall: every eligible code (capped at 400 on screen, finalists always included), shuffled
-    const wall = [...field, ...others.slice(7, 400 - field.length).map((a) => a.code)];
+    const wall = shuffled.slice(0, 400).map((a) => a.code);
     for (let i = wall.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [wall[i], wall[j]] = [wall[j], wall[i]]; }
-    return send(res, 200, { winner: row, tier, field, wall, poolSize: pool.length });
+    return send(res, 200, { draw: { id: pendingDraw.id, callUpMs: CALL_UP_MS }, tier, field: field.map((a) => ({ code: a.code, name: a.name })), wall, poolSize: pool.length });
   }
+  if (p === '/admin/api/draw/run' && req.method === 'POST') {
+    const b = await readJson(req), d = pendingDraw;
+    if (!d || d.id !== b.id) return send(res, 409, { error: 'Lượt bốc này đã hết hiệu lực. Vui lòng bốc lại.' });
+    if (now() - d.at < CALL_UP_MS) return send(res, 409, { error: 'Chưa hết 1 phút chờ lên sân khấu.' });
+    const tier = db.settings.prizes.find((t) => t.id === d.tier);
+    if (!tier) { pendingDraw = null; return send(res, 409, { error: 'Giải này không còn trong danh sách.' }); }
+    if (db.winners.filter((w) => w.tier === tier.id && w.status === 'won').length >= tier.count) { pendingDraw = null; return send(res, 409, { error: 'Giải này đã trao đủ.' }); }
+    const gone = new Set(Array.isArray(b.out) ? b.out.map((c) => str(c, 3)) : []);
+    const field = d.field.map((id) => db.attendees.find((a) => a.id === id)).filter(Boolean);
+    const absent = field.filter((a) => gone.has(a.code)), present = field.filter((a) => !gone.has(a.code));
+    if (!present.length) return send(res, 409, { error: 'Tất cả mã đều bị loại. Bỏ chọn bớt mã hoặc bốc lại.' });
+    pendingDraw = null;
+    const t = now(), row = (a, status) => ({ id: token(9), attendeeId: a.id, code: a.code, name: a.name, title: a.title || '', dept: deptOf(a), type: a.type, tier: tier.id, tierName: tier.name, item: tier.item, at: t, status });
+    for (const a of absent) db.winners.push(Object.assign(row(a, 'absent'), { revealed: true, noShow: true }));
+    const w = present[crypto.randomInt(present.length)];   // the winner is chosen here, among those on stage, before the race
+    const win = row(w, 'won');
+    db.winners.push(win);
+    store.audit('bốc thăm', 'BTC', `${tier.name}: ${w.code} ${w.name} (đua ${present.length} mã` + (absent.length ? `, loại ${absent.map((a) => a.code).join(', ')} vì không lên sân khấu)` : ')'));
+    changed(true);
+    return send(res, 200, { winner: win, tier, field: present.map((a) => a.code), absent: absent.map((a) => a.code) });
+  }
+  if (p === '/admin/api/draw/cancel' && req.method === 'POST') { pendingDraw = null; return send(res, 200, { ok: true }); }
   if (p === '/admin/api/winner' && req.method === 'POST') {
     const b = await readJson(req), w = db.winners.find((x) => x.id === b.id);
     if (!w) return send(res, 404, { error: 'Không tìm thấy.' });
@@ -398,10 +438,9 @@ async function admin(req, res, url) {
     }
     const perfs = db.settings.performances;
     let n = 0;
-    const TITLES = ['Nhân Viên', 'Chuyên Viên', 'Trưởng Nhóm', 'Trưởng Phòng', 'Quản Lý Dự Án', 'Kỹ Thuật Viên'];
     for (let i = db.attendees.filter((a) => a.sample).length; i < 30; i++) {
-      const type = crypto.randomInt(5) ? 'IPS' : 'FIFA';
-      const v = { name: `${FN[crypto.randomInt(10)]} ${MN[crypto.randomInt(8)]} ${LN[crypto.randomInt(16)]}`, phone: '09' + String(crypto.randomInt(1e8)).padStart(8, '0'), title: TITLES[crypto.randomInt(TITLES.length)], type, dept: type === 'IPS' ? DEPTS[crypto.randomInt(DEPTS.length)] : '' };
+      const dept = DEPTS[crypto.randomInt(DEPTS.length)];
+      const v = { name: `${FN[crypto.randomInt(10)]} ${MN[crypto.randomInt(8)]} ${LN[crypto.randomInt(16)]}`, phone: '09' + String(crypto.randomInt(1e8)).padStart(8, '0'), title: '', type: typeOf(dept), dept };
       if (phoneOwner(v.phone) || db.attendees.some((a) => nameKey(a) === nameKey(v))) continue;
       const a = createAttendee(v, 'btc', true);
       if (perfs.length && crypto.randomInt(3)) db.votes[a.id] = { perf: perfs[crypto.randomInt(perfs.length)].id, at: now() };
@@ -468,6 +507,7 @@ function start() {
   // wait for the store (PostgreSQL or the JSON file) before taking requests
   store.ready.then(() => {
     if (!db.auth.secret) { db.auth.secret = crypto.randomBytes(32).toString('hex'); store.save(); }
+    scheduleReveal();
     // changing ADMIN_PASSWORD signs every dashboard session out
     SESSION_SECRET = crypto.createHash('sha256').update((env.SESSION_SECRET || db.auth.secret) + '|' + ADMIN_PASSWORD).digest('hex');
     server.listen(PORT, '0.0.0.0', () => console.log(`IPS YEP 2026 server on port ${PORT} · store ${store.kind} · public ${BASE_URL} · dashboard ${BASE_URL}/admin/ · screen ${BASE_URL}/screen/`));

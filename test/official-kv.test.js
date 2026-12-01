@@ -20,8 +20,9 @@ test('store normalization supplies official defaults without overwriting persist
 });
 test('actual hero render falls back for blanks, escapes custom facts and replaces stale realtime values', () => {
   const nodes = new Map();
-  const $ = key => { if (!nodes.has(key)) nodes.set(key, { innerHTML: '', textContent: '' }); return nodes.get(key); };
-  const ctx = vm.createContext({ $, $$: () => [], esc, location: {}, root: {}, Y: { applyAppearance() {}, fx: { splitTitle() {} } }, renderCheckin() {}, renderVoteLinks() {}, renderPrizes() {}, me: null });
+  const $ = key => { if (!nodes.has(key)) nodes.set(key, { innerHTML: '', textContent: '', classList: { toggle() {} } }); return nodes.get(key); };
+  const titles = [], body = { on: null, classList: { toggle(c, on) { body.on = on; } } }, document = { body, title: '' };
+  const ctx = vm.createContext({ $, $$: () => [], esc, location: {}, root: {}, document, Y: { applyAppearance() {}, fx: { splitTitle(el, t) { titles.push(t); } } }, renderCheckin() {}, renderVoteLinks() {}, renderPrizes() {}, me: null });
   const src = read('js/yep.js');
   vm.runInContext('var st; ' + src.slice(src.indexOf('  function render()'), src.indexOf('  var ckMode')) + '\nthis.update = function(s) { st=s; render(); };', ctx);
   ctx.update({ eventDate: ' ', venue: '' });
@@ -34,6 +35,11 @@ test('actual hero render falls back for blanks, escapes custom facts and replace
   ctx.update({});
   assert.doesNotMatch($('#facts').innerHTML, /Custom|onerror/);
   assert.equal($('#facts').hidden, false);
+  // before the reveal the hero shows the event name only, after it the theme
+  ctx.update({ eventName: 'IPS Year End Party 2026', themeOpen: false, theme: '' });
+  assert.equal(titles.at(-1), 'Year End Party 2026'); assert.equal(body.on, true); assert.equal(document.title, 'IPS Year End Party 2026'); assert.equal($('#themeVi').textContent, '');
+  ctx.update({ eventName: 'IPS Year End Party 2026', themeOpen: true, theme: 'The Other Way', themeVi: 'Mở lối đi riêng' });
+  assert.equal(titles.at(-1), 'The Other Way'); assert.equal(body.on, false); assert.equal($('#themeVi').textContent, 'Mở lối đi riêng');
 });
 test('actual title splitter preserves accessible custom titles, OTHER emphasis and count effect', () => {
   const window = { YEP: { reduce: true, esc }, matchMedia: () => ({ matches: false }) };

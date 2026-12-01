@@ -5,13 +5,13 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var DEPTS = ['Ban Giám Đốc', 'Phòng Kế Toán', 'Khối Vận Hành', 'Khối Hỗ Trợ', 'Khối CNTT', 'Phòng Pháp Chế', 'Marketing', 'Khối Kinh Doanh', 'Green View', 'Mỹ Khang', 'Galaxy 9', 'Grand Riverside', 'Garden Plaza', 'Calla Garden', 'La Casa', 'Riverside', 'Lucky Palace', 'Him Lam CL', 'Lavila', 'Saigon Asiana', 'Sunrise Riverside', 'Tresor', 'The Habitat', 'Hưng Phúc'];
-  var TYPES = ['IPS', 'FIFA'];   // only IPS staff pick a department
-  var DEPT_TYPE = 'IPS';
+  var DEPTS = ['Ban Giám Đốc', 'Phòng Kế Toán', 'Khối Vận Hành', 'Khối Hỗ Trợ', 'Khối CNTT', 'Phòng Pháp Chế', 'Marketing', 'Khối Kinh Doanh', 'FIFA', 'Green View', 'Mỹ Khang', 'Galaxy 9', 'Grand Riverside', 'Garden Plaza', 'Calla Garden', 'La Casa', 'Riverside', 'Lucky Palace', 'Him Lam CL', 'Lavila', 'Saigon Asiana', 'Sunrise Riverside', 'Tresor', 'The Habitat', 'Hưng Phúc'];
+  var TYPES = ['IPS', 'FIFA'];   // derived from the department (FIFA is one entry in DEPTS); used for dashboard counts
   /* "mArketing manager" -> "Marketing Manager" */
   function titleCase(s) { return String(s || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi').replace(/(^|[\s\-\/(])(\p{L})/gu, function (m, a, b) { return a + b.toLocaleUpperCase('vi'); }); }
   /* where someone belongs: department for IPS, otherwise the unit */
-  function unitOf(a) { return a.dept ? a.type + ' · ' + a.dept : a.type; }
+  // older records: FIFA/Sakura had a unit but no department
+  function unitOf(a) { return a.dept || (a.type && a.type !== 'IPS' ? a.type : '') || ''; }
   /* phone numbers: same rules as the server ("+84 912…" -> "0912…"); shown as "0912 345 678" */
   function normPhone(p) { var d = String(p || '').replace(/\D/g, ''); if (/^84\d{9}$/.test(d)) d = '0' + d.slice(2); else if (/^\d{9}$/.test(d) && d[0] !== '0') d = '0' + d; return d; }
   function isPhone(d) { return /^0[35789]\d{8}$/.test(d); }
@@ -100,5 +100,5 @@
     if (hero) hero.src = st.bgM && /^\/uploads\/[\w.-]+$/.test(st.bgM) ? st.bgM : '/images/bg-mobile.webp';
   }
 
-  window.YEP = { $: $, $$: $$, esc: esc, reduce: reduce, DEPTS: DEPTS, TYPES: TYPES, DEPT_TYPE: DEPT_TYPE, titleCase: titleCase, unitOf: unitOf, normPhone: normPhone, isPhone: isPhone, fmtPhone: fmtPhone, PALETTE: PALETTE, ARTS: ARTS, fmtT: fmtT, api: api, live: live, toast: toast, art: art, safeImg: safeImg, applyAppearance: applyAppearance, prizePic: prizePic, qrSvg: qrSvg, tilt: tilt, confetti: confetti };
+  window.YEP = { $: $, $$: $$, esc: esc, reduce: reduce, DEPTS: DEPTS, TYPES: TYPES, titleCase: titleCase, unitOf: unitOf, normPhone: normPhone, isPhone: isPhone, fmtPhone: fmtPhone, PALETTE: PALETTE, ARTS: ARTS, fmtT: fmtT, api: api, live: live, toast: toast, art: art, safeImg: safeImg, applyAppearance: applyAppearance, prizePic: prizePic, qrSvg: qrSvg, tilt: tilt, confetti: confetti };
 })();

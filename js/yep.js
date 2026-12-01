@@ -76,7 +76,7 @@
     $$('[data-f]').forEach(function (el) { var v = st[el.dataset.f]; if (v) el.textContent = v; });
     if (location.hash === '#vote') { location.replace('/vote/'); return; }
     Y.applyAppearance(st, root, $('#heroArt'));
-    Y.fx.splitTitle($('#themeTitle'), st.theme || 'The Other Way', st.visualPreset);
+    renderTitle();
     var facts = [];
     facts.push(['Thời gian', String(st.eventDate || '').trim() ? st.eventDate : '26.12.2026']);
     facts.push(['Địa điểm', String(st.venue || '').trim() ? st.venue : 'METROPOLE, HCMC']);
@@ -85,6 +85,16 @@
     $$('.liveCount').forEach(function (el) { Y.fx.countTo(el, st.checkins); });
     $('#heroCta').textContent = me ? 'Xem vé của bạn · ' + me.code : 'Check-in ngay';
     renderCheckin(); renderVoteLinks(); renderPrizes();
+  }
+
+  /* Until the BTC's reveal time the server sends no theme: the hero shows a big "Year End Party 2026" only. */
+  function renderTitle() {
+    var open = !!(st.themeOpen && st.theme), ev = String(st.eventName || 'IPS Year End Party 2026');
+    document.body.classList.toggle('pre-reveal', !open);
+    $('#themeTitle').classList.toggle('big', !open);
+    Y.fx.splitTitle($('#themeTitle'), open ? st.theme : ev.replace(/^\s*IPS\s+/i, '') || ev, st.visualPreset);
+    $('#themeVi').textContent = open ? st.themeVi || '' : '';
+    document.title = open ? ev + ' — ' + st.theme + (st.themeVi ? ' | ' + st.themeVi : '') : ev;
   }
 
   var ckMode = '', want = 'form';   // what the check-in panel shows now / should show
@@ -111,18 +121,13 @@
         '<form id="ckF" novalidate autocomplete="on">' +
         '<div class="formrow"><label class="label" for="ckName">Họ và tên <em>*</em></label><input id="ckName" autocomplete="name" placeholder="Nguyễn Văn A"></div>' +
         '<div class="formrow"><label class="label" for="ckPhone">Số điện thoại <em>*</em></label><input id="ckPhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="16" placeholder="0912 345 678"></div>' +
-        '<div class="formrow"><label class="label" for="ckTitle">Chức vụ <em>*</em></label><input id="ckTitle" autocomplete="organization-title" placeholder="VD: Marketing Manager"></div>' +
-        '<div class="formrow"><span class="label">Đơn vị <em>*</em></span><div class="seg">' + Y.TYPES.map(function (t, i) { return '<label><input type="radio" name="ckType" value="' + t + '"' + (i ? '' : ' checked') + '>' + t + '</label>'; }).join('') + '</div></div>' +
         '<div class="formrow" id="ckDeptRow"><label class="label" for="ckDept">Khối/Phòng ban/Dự án <em>*</em></label><select id="ckDept"><option value="">Chọn khối/phòng ban/dự án</option>' + Y.DEPTS.map(function (d) { return '<option>' + esc(d) + '</option>'; }).join('') + '</select></div>' +
         '<input type="text" name="website" id="ckWeb" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">' +
         '<p class="form-err" id="ckErr"></p>' +
         '<div class="actions"><button type="button" class="linkbtn" data-mode="recover">Đã check-in trên máy khác?</button><button class="cta" type="submit">Check-in &amp; nhận mã số</button></div></form>';
       $('#ckF').addEventListener('submit', submitCheckin);
-      // only IPS picks a department
-      var syncDept = function () { var t = ($('input[name=ckType]:checked') || {}).value; $('#ckDeptRow').hidden = t !== Y.DEPT_TYPE; };
-      $$('input[name=ckType]').forEach(function (r) { r.addEventListener('change', syncDept); }); syncDept();
-      // tidy capitalisation as soon as a field is left
-      ['#ckName', '#ckTitle'].forEach(function (id) { $(id).addEventListener('blur', function () { this.value = Y.titleCase(this.value); }); });
+      // tidy capitalisation as soon as the name is left
+      $('#ckName').addEventListener('blur', function () { this.value = Y.titleCase(this.value); });
       $('#ckPhone').addEventListener('blur', function () { if (Y.isPhone(Y.normPhone(this.value))) this.value = Y.fmtPhone(this.value); });
     }
     $$('[data-mode]', box).forEach(function (b) { b.addEventListener('click', function () { want = b.dataset.mode; renderCheckin(); }); });
@@ -131,14 +136,12 @@
   function submitCheckin(e) {
     e.preventDefault();
     var f = this, b = f.querySelector('[type=submit]'), out = $('#ckErr');
-    var type = (f.querySelector('input[name=ckType]:checked') || {}).value;
-    var v = { name: Y.titleCase($('#ckName').value), phone: Y.normPhone($('#ckPhone').value), title: Y.titleCase($('#ckTitle').value), type: type, dept: type === Y.DEPT_TYPE ? $('#ckDept').value : '', website: $('#ckWeb').value };
-    $('#ckName').value = v.name; $('#ckTitle').value = v.title;
+    var v = { name: Y.titleCase($('#ckName').value), phone: Y.normPhone($('#ckPhone').value), dept: $('#ckDept').value, website: $('#ckWeb').value };
+    $('#ckName').value = v.name;
     if (v.name.length < 2) return (out.textContent = 'Vui lòng nhập họ và tên.');
     if (!v.phone) return (out.textContent = 'Vui lòng nhập số điện thoại.');
     if (!Y.isPhone(v.phone)) return (out.textContent = 'Số điện thoại không hợp lệ. Vui lòng nhập số di động 10 số, VD: 0912 345 678.');
-    if (v.title.length < 2) return (out.textContent = 'Vui lòng nhập chức vụ.');
-    if (type === Y.DEPT_TYPE && !v.dept) return (out.textContent = 'Vui lòng chọn khối/phòng ban/dự án.');
+    if (!v.dept) return (out.textContent = 'Vui lòng chọn khối/phòng ban/dự án.');
     out.textContent = ''; b.disabled = true; b.textContent = 'Đang cấp mã…';
     Y.api('/api/checkin', { body: v }).then(function (d) {
       Y.toast(d.existing ? 'Bạn đã check-in trước đó · mã ' + d.me.code : 'Check-in thành công! Mã của bạn: ' + d.me.code);
@@ -152,7 +155,7 @@
     return '<div class="ticket-scene"><div class="ticket tilt">' +
       '<div class="layer" style="transform:translateZ(-8px)"></div><div class="layer" style="transform:translateZ(-16px);background:#0a1f55"></div><div class="layer" style="transform:translateZ(-24px);background:#071840"></div>' +
       '<div class="face"><div class="lbl">Mã số may mắn của bạn</div><div class="num">' + esc(me.code) + '</div>' +
-      '<div class="who">' + esc(me.name) + '</div><div class="meta">' + (me.title ? esc(me.title) + ' · ' : '') + esc(Y.unitOf(me)) + '</div>' +
+      '<div class="who">' + esc(me.name) + '</div><div class="meta">' + esc(Y.unitOf(me)) + '</div>' +
       '<div class="cut"></div><div class="row"><span class="pill"><i></i>Check-in ' + esc(Y.fmtT(me.createdAt)) + '</span>' +
       (perf ? '<span class="pill" style="--c:' + esc(perf.color) + '"><i></i>Đã bình chọn: ' + esc(perf.name) + '</span>' : '') + '</div>' +
       wins.map(function (w) { return '<div class="won">Chúc mừng! Bạn trúng ' + esc(w.tierName) + ': ' + esc(w.item) + '. Mời bạn lên sân khấu nhận quà.</div>'; }).join('') +
@@ -187,7 +190,7 @@
   }
 
   /* ───────── boot ───────── */
-  Y.fx.splitTitle($('#themeTitle'), 'The Other Way');
+  Y.fx.splitTitle($('#themeTitle'), 'Year End Party 2026');
   window.addEventListener('hashchange', function () { var h = location.hash.slice(1); if (order.indexOf(h) >= 0 && h !== active) go(h, mobile.matches); });
   var start = (location.hash || '').slice(1);
   go(order.indexOf(start) >= 0 ? start : 'hero', false);

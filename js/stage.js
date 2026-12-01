@@ -90,18 +90,19 @@
     // LEN = length of the track in world px; VIEW = length of the 3D plane actually drawn (a window that scrolls with the camera)
     var LEN = 7000, VIEW = 2600, START = 120, FINISH = 400, LANE = 120;
     stage.innerHTML =
-      '<div class="st-title"><div class="eyebrow"><span class="logo-chip"><img src="/images/ips-logo-color.png" alt="IPS · Hơn cả dịch vụ"></span><span data-k="round">Bốc thăm may mắn</span></div><h1 data-k="h1">Đường đua Lối Riêng</h1></div>' +
+      '<div class="st-title"><div class="eyebrow"><span class="logo-chip"><img src="/images/ips-logo-color.png" alt="IPS · Hơn cả dịch vụ"></span><span data-k="round">Mở lối đón lộc</span></div><h1 data-k="h1">Đường đua Lối Riêng</h1></div>' +
       '<div class="podium-zone" data-k="podium"></div>' +
       '<div class="race-zone"><div class="road" data-k="road" style="--len:' + VIEW + 'px"></div><div class="wall-zone"><div class="wall" data-k="wall"></div></div></div>' +
       '<div class="leaders st-glass" data-k="leaders"><h4>Đang dẫn đầu</h4><ol></ol></div>' +
       '<div class="race-hint" data-k="hint">Ai sẽ chạm biểu tượng IPS đầu tiên?</div>' +
+      '<div class="callup" data-k="callup"></div>' +
       '<button type="button" class="next-step" data-k="next">Vào đường đua</button>' +
       '<div class="countdown" data-k="cd"></div>' +
       '<button type="button" class="sound-btn" data-k="snd"></button>';
     var q = function (k) { return stage.querySelector('[data-k=' + k + ']'); };
     var road = q('road'), podium = q('podium'), hint = q('hint'), wall = q('wall'), zone = stage.querySelector('.race-zone');
-    var leaders = q('leaders'), nextBtn = q('next'), cd = q('cd'), snd = q('snd');
-    var running = false, waiting = null;
+    var leaders = q('leaders'), nextBtn = q('next'), cd = q('cd'), snd = q('snd'), callup = q('callup');
+    var running = false, waiting = null, phase = '', clock = null;
     function title(r, h) { q('round').textContent = r; q('h1').textContent = h; }
     function sndLabel() { snd.innerHTML = (SFX.enabled ? SPK_ON : SPK_OFF) + (SFX.enabled ? 'Âm thanh: bật' : 'Âm thanh: tắt'); snd.classList.toggle('off', !SFX.enabled); }
     snd.addEventListener('click', function (e) { e.stopPropagation(); SFX.toggle(); sndLabel(); });
@@ -141,19 +142,26 @@
       setTier: function (t, left, st) { setBg(stage, st && st.bgStage, st && st.visualPreset); podium.innerHTML = podiumHTML(t, left); buildSlabs(podium); },
       idle: function (codes) {
         if (running) return;
-        zone.classList.remove('qualifying', 'finals'); leaders.classList.remove('on'); nextBtn.classList.remove('on');
-        title('Bốc thăm may mắn', 'Đường đua Lối Riêng');
+        zone.classList.remove('qualifying', 'finals', 'calling'); leaders.classList.remove('on'); nextBtn.classList.remove('on');
+        callup.classList.remove('on'); callup.innerHTML = ''; phase = '';
+        title('Mở lối đón lộc', 'Đường đua Lối Riêng');
         lanes(codes.length ? codes : ['???', '???', '???', '???', '???', '???']);
         hint.innerHTML = 'Ai sẽ chạm biểu tượng IPS đầu tiên?';
       },
       busy: function () { return running; },
+      phase: function () { return phase; },
+      /* stop wherever the draw is (e.g. the server refused the race) and go back to idle */
+      abort: function () {
+        clearInterval(clock); clock = null; waiting = null; running = false; phase = '';
+        nextBtn.classList.remove('on'); callup.classList.remove('on', 'done', 'urgent'); callup.innerHTML = ''; zone.classList.remove('calling');
+      },
       /* the BTC's second click (button, click on the stage, or Space): resolves the pause between the two rounds */
       next: go,
       waiting: function () { return !!waiting; },
       /* round 1: every eligible code flickers on a 3D wall, then fades out until only the finalists stay lit.
-         Then it HOLDS on the finalists until the BTC clicks. */
+         Resolves once the finalists are lit; the call-up step follows. */
       qualify: function (codes, finalists, ms) {
-        running = true; SFX.unlock(); ms = Y.reduce ? 1200 : (ms || 6000);
+        running = true; phase = 'qualify'; SFX.unlock(); ms = Y.reduce ? 1200 : (ms || 6000);
         var n = codes.length, cols = Math.max(6, Math.ceil(Math.sqrt(n * 1.6))), rows = Math.ceil(n / cols);
         var gap = cols > 16 ? 4 : 6, cw = Math.floor((1020 - (cols - 1) * gap) / cols), ch = Math.min(64, Math.floor((560 - (rows - 1) * gap) / rows)), fs = Math.max(10, Math.min(30, Math.floor(Math.min(cw * 0.36, ch * 0.5))));
         wall.style.gap = gap + 'px';
@@ -184,17 +192,68 @@
             cells.forEach(function (c) { if (fin[c.dataset.c]) c.classList.add('fin'); });
             SFX.finalists();
             hint.innerHTML = 'Những mã số cuối cùng đã lộ diện!';
-            setTimeout(function () {
-              hint.innerHTML = 'Những mã số cuối cùng đã lộ diện! <b>Bấm để vào đường đua</b>';
-              nextBtn.classList.add('on');
-              waiting = resolve;   // hold here until the BTC clicks
-            }, Y.reduce ? 200 : 1200);
+            setTimeout(resolve, Y.reduce ? 200 : 1600);
           })(t0);
+        });
+      },
+      /* Call-up: the finalists (code + name) come up on stage within `sec` seconds. When the clock runs out the BTC
+         clicks the codes that did not show up (click again to undo), then starts the race. Resolves with those codes. */
+      callUp: function (list, sec) {
+        running = true; phase = 'callup'; sec = Math.max(1, Math.round(sec || 60));
+        var out = {}, end = Date.now() + sec * 1000;
+        title('Mời lên sân khấu', 'Các mã số lên sân khấu trong 1 phút');
+        zone.classList.remove('finals'); zone.classList.add('qualifying', 'calling');
+        callup.innerHTML = '<div class="cu-clock"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="tr"/><circle cx="60" cy="60" r="52" class="fg" data-k="arc"/></svg><b data-k="left">' + sec + '</b><span>giây</span></div>' +
+          '<div class="cu-grid" style="--n:' + list.length + '">' + list.map(function (f, i) {
+            return '<button type="button" class="cu-card" disabled data-code="' + esc(f.code) + '" style="--c:' + Y.PALETTE[i % Y.PALETTE.length] + '"><b>' + esc(f.code) + '</b><span>' + esc(f.name || '') + '</span><em>Đã loại</em></button>';
+          }).join('') + '</div>';
+        callup.classList.add('on');
+        hint.innerHTML = 'Mời các mã số trên lên sân khấu!';
+        var cards = Array.prototype.slice.call(callup.querySelectorAll('.cu-card'));
+        var arc = callup.querySelector('[data-k=arc]'), left = callup.querySelector('[data-k=left]');
+        var C = 2 * Math.PI * 52; arc.style.strokeDasharray = C;
+        function count() { return cards.filter(function (c) { return !out[c.dataset.code]; }).length; }
+        function label() {
+          var n = count();
+          nextBtn.textContent = n ? 'Chạy đua với ' + n + ' mã' : 'Cần ít nhất 1 mã để chạy';
+          nextBtn.disabled = !n;
+        }
+        return new Promise(function (resolve) {
+          var lastSec = sec;
+          function tick() {
+            var ms = Math.max(0, end - Date.now()), s = Math.ceil(ms / 1000);
+            left.textContent = s;
+            arc.style.strokeDashoffset = (C * (1 - ms / (sec * 1000))).toFixed(1);
+            callup.classList.toggle('urgent', s <= 10);
+            if (s < lastSec) { lastSec = s; if (s <= 10 && s > 0) SFX.tick(); }
+            if (ms > 0) return;
+            clearInterval(clock); clock = null;
+            SFX.whoosh();
+            callup.classList.add('done'); left.textContent = '0';
+            title('Hết giờ', 'Bấm vào mã không có mặt để loại');
+            hint.innerHTML = 'Hết 1 phút. <b>Bấm vào mã vắng mặt để loại</b>, xong bấm chạy đua.';
+            cards.forEach(function (c) {
+              c.disabled = false;
+              c.addEventListener('click', function (e) {
+                e.stopPropagation();
+                var k = c.dataset.code; out[k] = !out[k]; c.classList.toggle('out', !!out[k]); label();
+              });
+            });
+            label(); nextBtn.classList.add('on');
+            var ready = function () {
+              if (!count()) { waiting = ready; return; }   // keep waiting: nobody left to race
+              nextBtn.classList.remove('on'); nextBtn.disabled = false; nextBtn.textContent = 'Vào đường đua';
+              resolve(Object.keys(out).filter(function (k) { return out[k]; }));
+            };
+            waiting = ready;
+          }
+          clock = setInterval(tick, 200); tick();
         });
       },
       /* round 2: countdown, then the race. The winner was decided by the server; the race only shows it. */
       run: function (field, winnerCode, ms) {
-        running = true; SFX.unlock(); lanes(field);
+        running = true; phase = 'race'; SFX.unlock(); lanes(field);
+        callup.classList.remove('on', 'done', 'urgent'); zone.classList.remove('calling'); setTimeout(function () { callup.innerHTML = ''; }, 400);
         ms = Y.reduce ? 2000 : (ms || 20000);
         title('Vòng 2 · Chung kết', 'Đường đua Lối Riêng');
         hint.innerHTML = 'Ai sẽ chạm biểu tượng IPS đầu tiên?';
@@ -246,7 +305,7 @@
               if (!crossed && el >= ms) { crossed = true; SFX.stopDrums(); SFX.fanfare(); hint.innerHTML = 'Về đích!'; }
               if (el < ms + 1200) return requestAnimationFrame(frame);
               runners.forEach(function (r) { r.classList.remove('bob'); });
-              running = false; resolve();
+              running = false; phase = ''; resolve();
             })(t0);
           }, CD);
         });

@@ -3,8 +3,8 @@
   'use strict';
   var Y = window.YEP, $ = Y.$, $$ = Y.$$, esc = Y.esc, api = Y.api;
   var root = $('#root');
-  var D = null, ST = null, tab = (location.hash || '#overview').slice(1), q = '', typeF = '', deptF = '';
-  var TABS = [['overview', 'Tổng quan'], ['checkins', 'Danh sách check-in'], ['vote', 'Bình chọn'], ['prizes', 'Giải thưởng'], ['draw', 'Bốc thăm'], ['winners', 'Người trúng giải'], ['look', 'Giao diện & sự kiện'], ['data', 'Dữ liệu']];
+  var D = null, ST = null, tab = (location.hash || '#overview').slice(1), q = '', deptF = '';
+  var TABS = [['overview', 'Tổng quan'], ['checkins', 'Danh sách check-in'], ['vote', 'Bình chọn'], ['prizes', 'Giải thưởng'], ['draw', 'Mở lối đón lộc'], ['winners', 'Người trúng giải'], ['look', 'Giao diện & sự kiện'], ['data', 'Dữ liệu']];
 
   function toast(t, bad) { var el = $('#toast'); el.textContent = t; el.className = 'toast' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(function () { el.className = 'toast hidden'; }, 2800); }
   function fail(e) { if (e && e.status === 401) return showLogin(); toast((e && e.error) || 'Có lỗi.', true); }
@@ -12,7 +12,7 @@
   /* ───────── login ───────── */
   function showLogin(msg) {
     root.innerHTML = '<div class="login"><span class="logo-chip lg"><img class="brand-logo" src="/images/ips-logo-color.png" alt="IPS · Hơn cả dịch vụ"></span>' +
-      '<form id="lf"><h1>Dashboard BTC</h1><p>IPS Year End Party 2026 · The Other Way</p>' +
+      '<form id="lf"><h1>Dashboard BTC</h1><p>IPS Year End Party 2026</p>' +
       '<label class="f">Mật khẩu BTC<input class="i" type="password" id="pw" autocomplete="current-password" autofocus></label>' +
       '<div class="err" id="le">' + esc(msg || '') + '</div><button class="btn primary" type="submit">Đăng nhập</button></form></div>';
     $('#lf').addEventListener('submit', function (e) {
@@ -99,52 +99,41 @@
   function vCheckins(m, full) {
     if (full || !$('#tbl')) {
       m.innerHTML = head('Danh sách check-in', '', '<button class="btn" id="exp">Xuất Excel (CSV)</button><button class="btn primary" id="addBtn">+ Check-in hộ</button>') +
-        '<div class="filters"><input class="i" id="q" aria-label="Tìm người check-in" placeholder="Tìm tên, mã, SĐT, chức vụ, khối/phòng ban/dự án" value="' + esc(q) + '">' +
-        '<label for="unitF">Đơn vị <select class="i" id="unitF"></select></label>' +
+        '<div class="filters"><input class="i" id="q" aria-label="Tìm người check-in" placeholder="Tìm tên, mã, SĐT, khối/phòng ban/dự án" value="' + esc(q) + '">' +
         '<label for="deptF">Khối/Phòng ban/Dự án <select class="i" id="deptF"></select></label>' +
         '<span class="hint" id="cnt"></span></div>' +
-        '<div class="table-wrap"><table><thead><tr><th>Mã</th><th>Họ và tên</th><th>Số điện thoại</th><th>Chức vụ</th><th>Đơn vị</th><th>Khối/Phòng ban/Dự án</th><th>Check-in</th><th>Bình chọn</th><th>Giải thưởng</th><th></th></tr></thead><tbody id="tbl"></tbody></table></div>';
+        '<div class="table-wrap"><table><thead><tr><th>Mã</th><th>Họ và tên</th><th>Số điện thoại</th><th>Khối/Phòng ban/Dự án</th><th>Check-in</th><th>Bình chọn</th><th>Giải thưởng</th><th></th></tr></thead><tbody id="tbl"></tbody></table></div>';
       $('#q').addEventListener('input', function () { q = this.value; vCheckins(m, false); });
-      $('#unitF').addEventListener('change', function () {
-        typeF = this.value;
-        if (typeF && typeF !== Y.DEPT_TYPE) deptF = '';
-        vCheckins(m, false);
-      });
       $('#deptF').addEventListener('change', function () { deptF = this.value; vCheckins(m, false); });
       $('#exp').addEventListener('click', function () { location.href = '/admin/api/export.csv'; });
       $('#addBtn').addEventListener('click', drawerCheckin);
     }
     // Rebuild options on live refresh too, retaining the current selection.
-    var units = Y.TYPES.slice(), depts = Y.DEPTS.slice();
-    D.attendees.forEach(function (a) {
-      if (a.type && units.indexOf(a.type) < 0) units.push(a.type);
-      if (a.type === Y.DEPT_TYPE && a.dept && depts.indexOf(a.dept) < 0) depts.push(a.dept);
-    });
-    if (typeF && units.indexOf(typeF) < 0) units.push(typeF);
+    // FIFA is a department now; older records without one (FIFA, Sakura) are listed under their unit
+    var depts = Y.DEPTS.slice();
+    D.attendees.forEach(function (a) { var u = Y.unitOf(a); if (u && depts.indexOf(u) < 0) depts.push(u); });
     if (deptF && depts.indexOf(deptF) < 0) depts.push(deptF);
     function options(values, selected) {
       return [''].concat(values).map(function (v) { return '<option value="' + esc(v) + '"' + (v === selected ? ' selected' : '') + '>' + esc(v || 'Tất cả') + '</option>'; }).join('');
     }
-    $('#unitF').innerHTML = options(units, typeF);
     $('#deptF').innerHTML = options(depts, deptF);
-    $('#deptF').disabled = !!typeF && typeF !== Y.DEPT_TYPE;
     var perfs = {}; D.settings.performances.forEach(function (p) { perfs[p.id] = p; });
     var wonBy = {}; D.winners.forEach(function (w) { wonBy[w.attendeeId] = w; });
     var s = q.toLowerCase().trim(), sd = s.replace(/\D/g, '');
     var rows = D.attendees.slice().sort(function (a, b) { return b.createdAt - a.createdAt; }).filter(function (a) {
-      return (!typeF || a.type === typeF) && (!deptF || (a.type === Y.DEPT_TYPE && a.dept === deptF)) && (!s || [a.code, a.name, a.title, a.type, a.dept].join(' ').toLowerCase().indexOf(s) >= 0 ||
+      return (!deptF || Y.unitOf(a) === deptF) && (!s || [a.code, a.name, Y.unitOf(a)].join(' ').toLowerCase().indexOf(s) >= 0 ||
         (sd.length >= 4 && String(a.phone || '').indexOf(sd.replace(/^84/, '0')) >= 0));
     });
     $('#cnt').textContent = rows.length + ' / ' + D.attendees.length + ' người';
     $('#tbl').innerHTML = rows.length ? rows.map(function (a) {
       var p = perfs[a.perf];
       return '<tr><td class="code">' + esc(a.code) + '</td><td><b>' + esc(a.name) + '</b>' + (a.sample ? ' <span class="pill p-dim">mẫu</span>' : '') + '</td><td style="white-space:nowrap">' + esc(a.phone ? Y.fmtPhone(a.phone) : '—') + '</td>' +
-        '<td>' + esc(a.title || '—') + '</td><td><span class="pill ' + (a.type === 'IPS' ? 'p-proj' : 'p-hq') + '">' + esc(a.type) + '</span></td><td>' + esc(a.dept || '—') + '</td>' +
+        '<td>' + esc(Y.unitOf(a) || '—') + '</td>' +
         '<td>' + esc(Y.fmtT(a.createdAt)) + '<span class="s">' + (a.source === 'btc' ? 'BTC check-in hộ' : 'Tự check-in') + ' · mở ' + a.visits + ' lần</span></td>' +
         '<td>' + (p ? '<span class="pill p-ok">' + esc(p.name) + '</span>' : '<span class="pill p-dim">Chưa</span>') + '</td>' +
-        '<td>' + (wonBy[a.id] ? (wonBy[a.id].status === 'won' ? '<span class="pill p-warn">' + esc(wonBy[a.id].tierName) + '</span>' : '<span class="pill p-dim">Vắng khi bốc</span>') : '') + '</td>' +
+        '<td>' + (wonBy[a.id] ? (wonBy[a.id].status === 'won' ? '<span class="pill p-warn">' + esc(wonBy[a.id].tierName) + '</span>' : '<span class="pill p-dim">' + (wonBy[a.id].noShow ? 'Không lên sân khấu' : 'Vắng khi bốc') + '</span>') : '') + '</td>' +
         '<td><button class="x" data-del="' + esc(a.id) + '">Xoá</button></td></tr>';
-    }).join('') : '<tr><td colspan="10" class="empty">Không có dữ liệu.</td></tr>';
+    }).join('') : '<tr><td colspan="8" class="empty">Không có dữ liệu.</td></tr>';
     $$('#tbl [data-del]').forEach(function (b) {
       b.addEventListener('click', function () {
         var a = D.attendees.find(function (x) { return x.id === b.dataset.del; });
@@ -159,22 +148,19 @@
     d.innerHTML = '<button class="xx" aria-label="Đóng">×</button><h2>Check-in hộ</h2><p class="hint">Dành cho người không quét được QR. Mã số được cấp ngẫu nhiên như khi tự check-in.</p>' +
       '<label class="f">Họ và tên<input class="i" id="dName"></label>' +
       '<label class="f">Số điện thoại<input class="i" id="dPhone" type="tel" inputmode="numeric" maxlength="16" placeholder="0912 345 678"></label>' +
-      '<label class="f">Chức vụ<input class="i" id="dTitle" placeholder="VD: Marketing Manager"></label>' +
-      '<div class="f"><span style="font-size:13px;font-weight:600;color:var(--mute)">Đơn vị</span><div class="seg">' + Y.TYPES.map(function (t, i) { return '<label><input type="radio" name="dType" value="' + t + '"' + (i ? '' : ' checked') + '>' + t + '</label>'; }).join('') + '</div></div>' +
       '<label class="f" id="dDeptRow">Khối/Phòng ban/Dự án<select class="i" id="dDept"><option value="">Chọn khối/phòng ban/dự án</option>' + Y.DEPTS.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></label>' +
       '<div class="err" id="dErr"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" data-close>Đóng</button><button class="btn primary" id="dSave">Check-in &amp; cấp mã</button></div><div id="dOut"></div>';
     document.body.appendChild(bg); document.body.appendChild(d);
     function close() { bg.remove(); d.remove(); }
     bg.addEventListener('click', close); $('.xx', d).addEventListener('click', close); $('[data-close]', d).addEventListener('click', close);
     var force = false;
-    var syncDept = function () { var t = ($('input[name=dType]:checked', d) || {}).value; $('#dDeptRow', d).hidden = t !== Y.DEPT_TYPE; force = false; };
-    $$('input[name=dType]', d).forEach(function (r) { r.addEventListener('change', syncDept); }); syncDept();
     $('#dPhone', d).addEventListener('input', function () { force = false; });
-    ['#dName', '#dTitle'].forEach(function (id) { $(id, d).addEventListener('blur', function () { this.value = Y.titleCase(this.value); }); $(id, d).addEventListener('input', function () { force = false; }); });
+    $('#dDept', d).addEventListener('change', function () { force = false; });
+    $('#dName', d).addEventListener('blur', function () { this.value = Y.titleCase(this.value); });
+    $('#dName', d).addEventListener('input', function () { force = false; });
     $('#dSave', d).addEventListener('click', function () {
       var b = this; b.disabled = true;
-      var type = ($('input[name=dType]:checked', d) || {}).value;
-      api('/admin/api/checkin', { body: { name: $('#dName', d).value, phone: $('#dPhone', d).value, title: $('#dTitle', d).value, type: type, dept: type === Y.DEPT_TYPE ? $('#dDept', d).value : '', force: force } })
+      api('/admin/api/checkin', { body: { name: $('#dName', d).value, phone: $('#dPhone', d).value, dept: $('#dDept', d).value, force: force } })
         .then(function (r) {
           $('#dOut', d).innerHTML = '<div class="banner" style="background:var(--ok-bg);color:var(--ok);font-size:16px">Đã check-in <b>' + esc(r.me.name) + '</b> · mã <b style="font-size:22px">' + esc(r.me.code) + '</b></div>';
           $$('input.i', d).forEach(function (i) { i.value = ''; }); $('#dDept', d).value = ''; $('#dErr', d).textContent = ''; force = false; load();
@@ -284,7 +270,7 @@
     var out = {}; D.winners.forEach(function (w) { out[w.attendeeId] = 1; });
     var pool = D.attendees.filter(function (a) { return !out[a.id]; });
     if (full || !$('#stageBox')) {
-      m.innerHTML = head('Bốc thăm may mắn', 'Người thắng được máy chủ chọn ngẫu nhiên trong toàn bộ danh sách đủ điều kiện, đường đua chỉ là phần trình diễn.', '<label class="f" style="flex-direction:row;display:flex;align-items:center;gap:8px;margin-right:6px">Thời gian đua<input class="i" id="raceSec" type="number" min="5" max="120" style="width:80px" value="' + esc(D.settings.raceSeconds || 20) + '">giây</label><button class="btn" id="fsBtn">Toàn màn hình (F)</button><button class="btn primary" id="goBtn">Vòng 1: Vòng loại (Space)</button>') +
+      m.innerHTML = head('Mở lối đón lộc', 'Bốc tối đa 8 mã vào đường đua. Các mã có 1 phút để lên sân khấu; hết giờ, bấm vào mã vắng mặt để loại rồi bấm chạy đua. Người thắng được máy chủ chọn ngẫu nhiên trong các mã còn lại, đường đua chỉ là phần trình diễn.', '<label class="f" style="flex-direction:row;display:flex;align-items:center;gap:8px;margin-right:6px">Thời gian đua<input class="i" id="raceSec" type="number" min="5" max="120" style="width:80px" value="' + esc(D.settings.raceSeconds || 20) + '">giây</label><button class="btn" id="fsBtn">Toàn màn hình (F)</button><button class="btn primary" id="goBtn">Bốc mã vào đường đua (Space)</button>') +
         '<div class="draw-ctl" id="tiers"></div><div class="draw-grid"><div><div class="stage-box stage-wrap" id="stageBox"><div class="stage" id="stage"></div></div><p class="hint" id="poolInfo" style="margin-top:8px"></p></div>' +
         '<div class="panel wl" id="wl"></div></div>';
       var stage = $('#stage');
@@ -292,8 +278,6 @@
       race = YEPStage.race(stage);
       $('#goBtn').addEventListener('click', start);
       $('#fsBtn').addEventListener('click', fullscreen);
-      // the second click can also be a click anywhere on the stage (handy in full screen)
-      $('#stageBox').addEventListener('click', function () { if (race && race.waiting()) start(); });
       $('#raceSec').addEventListener('change', function () { api('/admin/api/settings', { body: { raceSeconds: this.value } }).then(function () { toast('Đã lưu thời gian đua: ' + $('#raceSec').value + ' giây'); load(); }).catch(fail); });
     }
     if (!race.busy()) { race.setTier(t, left, D.settings); race.idle(sample(pool, 8).map(function (a) { return a.code; })); }
@@ -303,37 +287,50 @@
     $('#poolInfo').textContent = pool.length + ' người đủ điều kiện (đã check-in, chưa trúng giải).';
     $('#wl').innerHTML = '<h2>Danh sách trúng thưởng</h2>' + T.map(function (x) {
       var ws = D.winners.filter(function (w) { return w.tier === x.id; }).sort(function (a, b) { return a.at - b.at; });
-      return '<h3 style="--c:' + esc(x.color) + '">' + esc(x.name) + ' · ' + esc(x.item) + '</h3><ol>' + (ws.length ? ws.map(function (w) { return '<li class="' + (w.status === 'absent' ? 'absent' : '') + '"><b>' + esc(w.code) + '</b><span>' + esc(w.name) + ' · ' + esc(w.dept) + (w.status === 'absent' ? ' (vắng)' : '') + '</span></li>'; }).join('') : '<li><span class="hint">Chưa có</span></li>') + '</ol>';
+      return '<h3 style="--c:' + esc(x.color) + '">' + esc(x.name) + ' · ' + esc(x.item) + '</h3><ol>' + (ws.length ? ws.map(function (w) { return '<li class="' + (w.status === 'absent' ? 'absent' : '') + '"><b>' + esc(w.code) + '</b><span>' + esc(w.name) + ' · ' + esc(w.dept) + (w.status === 'absent' ? (w.noShow ? ' (không lên sân khấu)' : ' (vắng)') : '') + '</span></li>'; }).join('') : '<li><span class="hint">Chưa có</span></li>') + '</ol>';
     }).join('');
   }
   function sample(a, n) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a.slice(0, n); }
-  /* The go button follows the draw: round 1 -> (hold on the finalists) -> round 2 */
+  /* The go button follows the draw: pick the codes -> 1 minute on stage -> remove the absent codes -> race */
   var goTimer = null;
   function syncGo(t, left, poolSize) {
     var b = $('#goBtn'); if (!b || !race) return;
-    if (race.waiting()) { b.textContent = 'Vòng 2: Vào đường đua (Space)'; b.disabled = false; return; }
+    if (race.waiting()) { var n = $$('#stage .cu-card').length - $$('#stage .cu-card.out').length; b.textContent = n ? 'Chạy đua với ' + n + ' mã (Space)' : 'Cần ít nhất 1 mã'; b.disabled = !n; return; }
+    if (race.phase() === 'callup') { b.textContent = 'Đang chờ lên sân khấu…'; b.disabled = true; return; }
     if (race.busy()) { b.textContent = 'Đang bốc thăm…'; b.disabled = true; return; }
-    b.textContent = 'Vòng 1: Vòng loại (Space)';
+    b.textContent = 'Bốc mã vào đường đua (Space)';
     if (t !== undefined) b.disabled = !t || left <= 0 || !poolSize;
   }
   function start() {
     if (!race) return;
-    if (race.waiting()) { race.next(); syncGo(); return; }   // 2nd click: into the race
+    if (race.waiting()) { race.next(); syncGo(); return; }   // after the minute: race with the codes still on stage
     if (race.busy() || $('#goBtn').disabled) return;
     YEPSfx && YEPSfx.unlock();
-    var ms = Math.max(5, Math.min(120, +D.settings.raceSeconds || 20)) * 1000;
+    var ms = Math.max(5, Math.min(120, +D.settings.raceSeconds || 20)) * 1000, drawId = '';
     api('/admin/api/draw', { body: { tier: drawTier } }).then(function (r) {
+      drawId = r.draw.id;
       clearInterval(goTimer); goTimer = setInterval(syncGo, 250);
-      return race.qualify(r.wall || r.field, r.field)                       // 1st click: round 1, holds on the finalists
-        .then(function () { return race.run(r.field, r.winner.code, ms); })  // waits for the 2nd click, then races
-        .then(function () { return race.reveal(r.winner, r.tier, true); })
-        .then(function (a) {
-          // record the result; this is also the moment phones and screens are allowed to show it
-          return api('/admin/api/winner', { body: { id: r.winner.id, status: a === 'absent' ? 'absent' : 'won' } }).then(function () {
-            toast(a === 'absent' ? 'Đã ghi vắng mặt. Bấm Vòng 1 để bốc lại.' : 'Đã ghi nhận: ' + r.winner.code + ' · ' + r.winner.name + ' trúng ' + r.tier.name);
-          });
+      var codes = r.field.map(function (f) { return f.code; });
+      return race.qualify(r.wall || codes, codes)                                   // the finalists light up on the wall
+        .then(function () { return race.callUp(r.field, (r.draw.callUpMs || 60000) / 1000); })   // 1 minute to come on stage
+        .then(function (out) { return api('/admin/api/draw/run', { body: { id: drawId, out: out } }); })
+        .then(function (x) {
+          drawId = '';
+          if (x.absent.length) toast('Đã loại ' + x.absent.join(', ') + ' vì không lên sân khấu');
+          return race.run(x.field, x.winner.code, ms)
+            .then(function () { return race.reveal(x.winner, x.tier, true); })
+            .then(function (a) {
+              // record the result; this is also the moment phones and screens are allowed to show it
+              return api('/admin/api/winner', { body: { id: x.winner.id, status: a === 'absent' ? 'absent' : 'won' } }).then(function () {
+                toast(a === 'absent' ? 'Đã ghi vắng mặt. Bấm bốc mã để bốc lại.' : 'Đã ghi nhận: ' + x.winner.code + ' · ' + x.winner.name + ' trúng ' + x.tier.name);
+              });
+            });
         });
-    }).catch(fail).then(function () { clearInterval(goTimer); load(); });
+    }).catch(function (er) {
+      if (race) race.abort();
+      if (drawId) api('/admin/api/draw/cancel', { body: {} }).catch(function () {});
+      fail(er);
+    }).then(function () { clearInterval(goTimer); load(); });
   }
   function fullscreen() { var el = $('#stageBox'); if (!el) return; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(function () {}); else if (document.exitFullscreen) document.exitFullscreen().catch(function () {}); }
   document.addEventListener('keydown', function (e) {
@@ -349,22 +346,22 @@
     var won = W.filter(function (w) { return w.status === 'won'; }).length, total = T.reduce(function (s2, t) { return s2 + (+t.count || 0); }, 0);
     var out = {}; D.winners.forEach(function (w) { out[w.attendeeId] = 1; });
     var eligible = D.attendees.filter(function (a) { return !out[a.id]; }).length;
-    var stat = function (w) { return w.status === 'absent' ? '<span class="pill p-dim">Vắng mặt</span>' : (w.revealed ? '<span class="pill p-ok">Đã trao</span>' : '<span class="pill p-warn">Chờ công bố</span>'); };
+    var stat = function (w) { return w.status === 'absent' ? '<span class="pill p-dim">' + (w.noShow ? 'Không lên sân khấu' : 'Vắng mặt') + '</span>' : (w.revealed ? '<span class="pill p-ok">Đã trao</span>' : '<span class="pill p-warn">Chờ công bố</span>'); };
     m.innerHTML = head('Người trúng giải', won + '/' + total + ' giải đã trao · ' + eligible + ' người còn trong danh sách bốc thăm', '<button class="btn" id="wExp">Xuất Excel (CSV)</button>' + (W.length ? '<button class="btn bad" data-undo-all>Huỷ toàn bộ kết quả</button>' : '')) +
-      '<div class="banner warn" style="background:var(--info-bg);color:var(--info)">Người đã có tên ở đây (kể cả khi bị đánh vắng mặt) tự động bị loại khỏi mọi lượt bốc thăm sau.</div>' +
+      '<div class="banner warn" style="background:var(--info-bg);color:var(--info)">Người đã có tên ở đây (kể cả khi vắng mặt hoặc bị loại vì không lên sân khấu) tự động bị loại khỏi mọi lượt bốc thăm sau. Bấm "Huỷ kết quả" để đưa họ trở lại.</div>' +
       '<div class="kpis">' + T.map(function (t) { var n = D.winners.filter(function (w) { return w.tier === t.id && w.status === 'won'; }).length;
         var any = D.winners.some(function (w) { return w.tier === t.id; });
         return '<div class="kpi" style="--c:' + esc(t.color) + '"><div class="l">' + esc(t.name) + '</div><div class="v">' + n + '/' + esc(t.count) + '</div><div class="s">' + esc(t.item) + '</div>' +
           (any ? '<button class="x" style="margin-top:8px" data-undo-tier="' + esc(t.id) + '">Quay lại giải này</button>' : '') + '</div>'; }).join('') + '</div>' +
-      '<div class="table-wrap"><table><thead><tr><th>Giải</th><th>Mã</th><th>Họ và tên</th><th>Chức vụ</th><th>Đơn vị · Khối/Phòng ban/Dự án</th><th>Giờ bốc</th><th>Trạng thái</th><th></th></tr></thead><tbody>' +
+      '<div class="table-wrap"><table><thead><tr><th>Giải</th><th>Mã</th><th>Họ và tên</th><th>Khối/Phòng ban/Dự án</th><th>Giờ bốc</th><th>Trạng thái</th><th></th></tr></thead><tbody>' +
       (W.length ? W.map(function (w) {
         var a = byId[w.attendeeId] || {};
         return '<tr><td><b>' + esc(w.tierName) + '</b><span class="s">' + esc(w.item) + '</span></td><td class="code">' + esc(w.code) + '</td><td><b>' + esc(w.name) + '</b></td>' +
-          '<td>' + esc(w.title || a.title || '—') + '</td><td>' + esc(w.type || '') + '<span class="s">' + esc(w.dept || '') + '</span></td>' +
+          '<td>' + esc(Y.unitOf(w) || Y.unitOf(a) || '—') + '</td>' +
           '<td>' + esc(Y.fmtT(w.at)) + '</td><td>' + stat(w) + '</td>' +
           '<td style="white-space:nowrap">' + (w.status === 'absent' ? '<button class="x" data-st="won" data-id="' + esc(w.id) + '">Đổi thành đã trao</button>' : '<button class="x" data-st="absent" data-id="' + esc(w.id) + '">Đánh vắng mặt</button>') +
           ' <button class="x" data-undo="' + esc(w.id) + '" title="Xoá kết quả này: giải được bốc lại, người này quay về danh sách bốc thăm">Huỷ kết quả</button></td></tr>';
-      }).join('') : '<tr><td colspan="8" class="empty">Chưa có ai trúng giải.</td></tr>') + '</tbody></table></div>';
+      }).join('') : '<tr><td colspan="7" class="empty">Chưa có ai trúng giải.</td></tr>') + '</tbody></table></div>';
     $('#wExp').addEventListener('click', function () { location.href = '/admin/api/export.csv'; });
     $$('[data-undo]', m).forEach(function (b) {
       var w = D.winners.find(function (x) { return x.id === b.dataset.undo; });
@@ -415,11 +412,20 @@
       '<div class="panel" style="margin-bottom:16px"><h2>Giao diện dùng chung</h2><p>Đang áp dụng: <b>' + presetName + '</b></p><label class="f">Chọn giao diện<select class="i" data-k="visualPreset"><option value="legacy"' + (appliedPreset === 'legacy' ? ' selected' : '') + '>Giao diện cũ</option><option value="official"' + (appliedPreset === 'official' ? ' selected' : '') + '>Nhận diện Marketing mới</option></select></label><p class="hint">Giao diện cũ: bố cục minh họa, chữ nhiều màu và slogan vàng. Nhận diện Marketing mới: tiêu đề cyan, slogan trắng, thông tin căn giữa. Chọn rồi bấm Lưu & áp dụng để áp dụng cho mọi người cùng thông tin bên dưới.</p><p id="lookState" aria-live="polite">Đã áp dụng</p></div><div class="panel" style="margin-bottom:16px"><h2>Thông tin sự kiện</h2><div class="grid3">' +
       [['eventName', 'Tên sự kiện'], ['theme', 'Chủ đề (tiếng Anh)'], ['themeVi', 'Chủ đề (tiếng Việt)'], ['eventDate', 'Ngày sự kiện (vd 26.12.2026)'], ['venue', 'Địa điểm'], ['publicUrl', 'Link công khai (dùng cho mã QR)']].map(function (f) {
         return '<label class="f">' + f[1] + '<input class="i" data-k="' + f[0] + '" value="' + esc(s[f[0]] || '') + '"' + (f[0] === 'publicUrl' ? ' placeholder="' + esc(D.defaultUrl) + '"' : '') + '></label>'; }).join('') + '</div></div>' +
+      '<div class="panel" style="margin-bottom:16px"><h2>Công bố chủ đề</h2><p class="hint" style="margin:-6px 0 12px">Trước giờ công bố, trang chủ chỉ hiện chữ lớn "Year End Party 2026"; chủ đề không xuất hiện ở trang công khai nào. Đúng giờ, mọi máy đang mở trang tự hiện chủ đề.</p>' +
+      '<p id="themeState" style="margin:0 0 12px">' + themeState(s) + '</p>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0">Giờ công bố (giờ Việt Nam)<input class="i" type="datetime-local" data-k="themeRevealAt" value="' + esc(s.themeRevealAt || '') + '"></label>' +
+      '<button type="button" class="btn" id="themeNow">Công bố ngay</button><button type="button" class="btn bad" id="themeHide">Ẩn lại chủ đề</button></div></div>' +
       '<div class="panel"><h2>Ảnh nền · Đang áp dụng: ' + presetName + '</h2><p class="hint" style="margin:-6px 0 12px">Chưa có bộ ảnh Marketing mới được cung cấp. Hai giao diện đang dùng lại ảnh hiện có; ảnh tải lên được giữ riêng từng giao diện. Lưu lựa chọn giao diện trước khi sửa ảnh. Ảnh mặc định nằm trong thư mục images/ của repo. Tải ảnh mới ở đây để thay mà không cần deploy lại. Dùng ảnh nền không chữ, không logo; giao diện sẽ hiển thị chữ và logo.</p><div class="bgs">' + bgs.map(function (b) {
         var cur = s[b[0]] || b[2];
         return '<div class="bgc"><div class="pv ' + b[3] + '" style="background-image:url(\'' + esc(cur) + '\')"></div><div class="body"><b>' + b[1] + '</b><span class="hint">' + (s[b[0]] ? 'Đang dùng ảnh tải lên' : 'Đang dùng ảnh mặc định') + '</span>' +
           '<div style="display:flex;gap:6px;flex-wrap:wrap"><span class="btn file-btn">Tải ảnh mới<input type="file" accept="image/png,image/jpeg,image/webp" data-bg="' + b[0] + '"></span>' + (s[b[0]] ? '<button class="btn bad" data-reset="' + b[0] + '">Dùng ảnh mặc định</button>' : '') + '</div></div></div>'; }).join('') + '</div></div>';
     $$('[data-k]', m).forEach(function (i) { ['input', 'change'].forEach(function (event) { i.addEventListener(event, function () { dirty.look = 1; $('#lookState').textContent = 'Chưa lưu thay đổi'; }); }); });
+    function themeSet(v, msg) {
+      api('/admin/api/settings', { body: { themeRevealAt: v } }).then(function () { toast(msg); return load(); }).then(function () { if (!dirty.look) vLook(m, true); }).catch(fail);
+    }
+    $('#themeNow').addEventListener('click', function () { if (confirm('Công bố chủ đề ngay bây giờ trên mọi trang?')) themeSet('now', 'Đã công bố chủ đề'); });
+    $('#themeHide').addEventListener('click', function () { themeSet('', 'Đã ẩn chủ đề'); });
     $('#lsave').addEventListener('click', function () {
       var b = {}; $$('[data-k]', m).forEach(function (i) { b[i.dataset.k] = i.value; });
       var btn = $('#lsave'); btn.disabled = true; $('#lookState').textContent = 'Đang lưu…';
@@ -434,6 +440,13 @@
     $$('[data-reset]', m).forEach(function (btn) {
       btn.addEventListener('click', function () { var b = { backgroundPreset: appliedPreset }; btn.disabled = true; b[btn.dataset.reset] = ''; api('/admin/api/settings', { body: b }).then(load).then(function () { btn.disabled = false; if (tab === 'look') vLook(m, false); }).catch(function (er) { btn.disabled = false; fail(er); }); });
     });
+  }
+
+  function themeState(s) {
+    var t = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s.themeRevealAt || '') ? Date.parse(s.themeRevealAt + ':00+07:00') : 0;
+    if (!t) return '<span class="pill p-dim">Đang ẩn</span> Chưa hẹn giờ công bố.';
+    var when = s.themeRevealAt.slice(11, 16) + ' ngày ' + s.themeRevealAt.slice(8, 10) + '/' + s.themeRevealAt.slice(5, 7) + '/' + s.themeRevealAt.slice(0, 4);
+    return Date.now() >= t ? '<span class="pill p-ok">Đã công bố</span> từ ' + when + '.' : '<span class="pill p-warn">Đang ẩn</span> Sẽ tự công bố lúc ' + when + '.';
   }
 
   function vData(m) {

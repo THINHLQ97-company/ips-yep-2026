@@ -175,3 +175,32 @@
 [data-visual-preset="official"] .st-qr { right: 3%; top: 4%; max-width: 25%; box-sizing: border-box; }
 [data-visual-preset="official"] .st-qr .q { flex-shrink: 0; width: 100px; height: 100px; }
 [data-visual-preset="official"] .st-qr b { font-size: 18px; line-height: 1.2; }
+
+/* lucky draw call-up: one minute for the finalists to come on stage, then the BTC removes the absent codes */
+.race-zone.calling .wall-zone { opacity: 0; }
+.callup { position: absolute; left: 440px; right: 40px; top: 150px; bottom: 140px; z-index: 7; display: none; grid-template-columns: 210px 1fr; gap: 30px; align-items: center; }
+.callup.on { display: grid; animation: fadeUp .5s both; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+.cu-clock { position: relative; width: 210px; height: 210px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.cu-clock svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.cu-clock circle { fill: none; stroke-width: 9; }
+.cu-clock .tr { stroke: rgba(255,255,255,.14); }
+.cu-clock .fg { stroke: #ffc928; stroke-linecap: round; transition: stroke-dashoffset .2s linear, stroke .3s; filter: drop-shadow(0 0 10px rgba(255,201,40,.7)); }
+.cu-clock b { position: relative; font: 800 76px/1 Unbounded, Poppins, sans-serif; color: #fff; }
+.cu-clock span { position: relative; font: 600 16px Poppins, sans-serif; letter-spacing: 2px; text-transform: uppercase; color: rgba(255,255,255,.75); }
+.callup.urgent .cu-clock .fg { stroke: #ed1c24; filter: drop-shadow(0 0 12px rgba(237,28,36,.8)); }
+.callup.urgent .cu-clock b { color: #ff7a7a; }
+.callup.done .cu-clock { opacity: .55; }
+.cu-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.cu-card { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px 12px 18px; border: 0; border-radius: 18px; color: #fff; cursor: default;
+  background: rgba(9,22,56,.62); box-shadow: inset 0 0 0 2px var(--c), 0 0 28px -8px var(--c); transition: transform .2s, opacity .2s, filter .2s; }
+.cu-card b { font: 800 58px/1 Unbounded, Poppins, sans-serif; color: var(--c); text-shadow: 0 0 22px var(--c); }
+.cu-card span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 17px Poppins, sans-serif; color: rgba(255,255,255,.9); }
+.cu-card em { display: none; }
+.callup.done .cu-card { cursor: pointer; }
+.callup.done .cu-card:hover { transform: translateY(-4px); }
+.cu-card.out { opacity: .5; filter: grayscale(1); }
+.cu-card.out b { text-decoration: line-through; }
+.cu-card.out em { display: block; position: absolute; left: -10%; right: -10%; top: 50%; padding: 5px 0; transform: translateY(-50%) rotate(-10deg); font: 800 20px Poppins, sans-serif; font-style: normal; letter-spacing: 2px; text-transform: uppercase; text-align: center; color: #fff; background: #ed1c24; }
+.next-step:disabled { background: #8a93a6; animation: none; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { .callup.on { animation: none; } }

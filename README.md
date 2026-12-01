@@ -1,6 +1,8 @@
-# IPS Year End Party 2026 — The Other Way | Mở lối đi riêng
+# IPS Year End Party 2026
 
-Trang check-in, bình chọn văn nghệ, bốc thăm may mắn và dashboard BTC cho YEP 2026 của IPS.
+Trang check-in, bình chọn văn nghệ, quay số may mắn (Mở lối đón lộc) và dashboard BTC cho YEP 2026 của IPS.
+
+Chủ đề của đêm tiệc được giữ kín: trước giờ công bố (Dashboard → Giao diện & sự kiện → Công bố chủ đề, giờ Việt Nam) máy chủ không gửi chủ đề ra trang công khai nào và trang chủ chỉ hiện chữ lớn "Year End Party 2026". Đúng giờ, mọi máy đang mở trang tự hiện chủ đề. Chưa hẹn giờ = chủ đề đang ẩn; có nút "Công bố ngay" và "Ẩn lại chủ đề".
 Cấu trúc giống repo MDF 2027: Node.js thuần, không framework. Dữ liệu lưu trong **PostgreSQL** khi có `DATABASE_URL`
 (dùng khi deploy, ví dụ Vibe Host), hoặc trong file JSON khi chạy thử trên máy. Thư viện duy nhất: `pg`.
 
@@ -10,7 +12,7 @@ Cấu trúc giống repo MDF 2027: Node.js thuần, không framework. Dữ liệ
 | `/#checkin` | Link in trên mã QR check-in | Mở thẳng vào phần check-in |
 | `/vote/` | Nhân sự (QR bình chọn) | Trang bình chọn văn nghệ riêng. Các nút dẫn tới trang này chỉ sáng khi BTC mở cổng bình chọn trong dashboard |
 | `/screen/` | Màn hình LED (không cần đăng nhập) | Tòa tháp 3D bình chọn realtime + QR bình chọn |
-| `/admin/` | BTC (mật khẩu) | Tổng quan, danh sách check-in, check-in hộ, tiết mục, giải thưởng, bốc thăm 3D, giao diện, dữ liệu |
+| `/admin/` | BTC (mật khẩu) | Tổng quan, danh sách check-in, check-in hộ, tiết mục, giải thưởng, Mở lối đón lộc (quay số 3D), giao diện, dữ liệu |
 
 ## Chạy
 
@@ -47,15 +49,17 @@ Lần đầu chạy với PostgreSQL, nếu còn file `data/db.json` cũ thì d�
 
 ## Luồng sự kiện
 
-1. **Check-in**: quét QR tại bàn đăng ký → điền Họ tên, Số điện thoại, Chức vụ (tự viết hoa chữ cái đầu), Đơn vị (IPS / FIFA), Khối/Phòng ban/Dự án (chỉ khi chọn IPS) → nhận mã số ngẫu nhiên 001–999 (không trùng).
+1. **Check-in**: quét QR tại bàn đăng ký → điền Họ tên (tự viết hoa chữ cái đầu), Số điện thoại, Khối/Phòng ban/Dự án (FIFA là một mục trong danh sách) → nhận mã số ngẫu nhiên 001–999 (không trùng).
    Trình duyệt được ghi nhớ 30 ngày; mở lại trang là thấy vé, mã số, lịch sử các lần truy cập. Đổi máy: "Đã check-in trên máy khác?" → nhập họ tên + số điện thoại hoặc mã số (BTC cũng tra được trong dashboard).
    Mỗi số điện thoại chỉ check-in một lần (SĐT là trường dò trùng; nhập +84/84 cũng được quy về 0…). BTC có thể check-in hộ trong dashboard; trùng họ tên nhưng khác SĐT thì dashboard chỉ cảnh báo.
-   Dashboard danh sách check-in có bộ lọc **Đơn vị** và **Khối/Phòng ban/Dự án**, kết hợp đồng thời với ô tìm kiếm. Bộ lọc phòng ban áp dụng cho IPS; chọn FIFA hoặc đơn vị cũ sẽ xoá và vô hiệu hoá bộ lọc phòng ban. Dữ liệu Sakura cũ vẫn được giữ và có thể lọc/xem; không nhận check-in Sakura mới. Xuất CSV vẫn gồm toàn bộ danh sách.
+   Dashboard danh sách check-in có bộ lọc **Khối/Phòng ban/Dự án**, kết hợp với ô tìm kiếm. Dữ liệu cũ không có phòng ban (FIFA, Sakura) vẫn được giữ và hiện theo đơn vị cũ trong bộ lọc. Xuất CSV vẫn gồm toàn bộ danh sách.
 2. **Bình chọn**: BTC bật "Cổng bình chọn" trong dashboard. Người đã check-in chọn 1 tiết mục (đổi ý được khi cổng còn mở).
    `/screen/` hiển thị mỗi tiết mục là một tòa nhà 3D, **mỗi 10 phiếu thêm một tầng** (chỉnh ở tab Bình chọn); tòa cao nhất được thắp biểu tượng IPS.
-3. **Bốc thăm** (tab Bốc thăm, phím F toàn màn hình), **2 lần bấm** (Space, nút hoặc bấm vào sân khấu):
-   - Lần 1: máy chủ chọn ngẫu nhiên người thắng (crypto) trong toàn bộ người đã check-in và chưa có tên trong danh sách trúng giải; màn hình chạy **vòng loại** (bức tường mã số) rồi **dừng** ở các mã vào chung kết.
-   - Lần 2: đếm ngược 3-2-1 và **đường đua** tới biểu tượng IPS ở cuối đường. Thời gian đua mặc định 20 giây, chỉnh ngay trên tab Bốc thăm.
+3. **Mở lối đón lộc** (quay số, phím F toàn màn hình):
+   - Bấm "Bốc mã vào đường đua" (Space): máy chủ chọn ngẫu nhiên (crypto) tối đa **8 mã** trong những người đã check-in và chưa có tên trong danh sách trúng giải; màn hình chạy **vòng loại** (bức tường mã số) rồi hiện 8 mã kèm họ tên.
+   - **Đồng hồ 1 phút** để các mã lên sân khấu. Hết giờ mới bấm được: bấm vào mã không có mặt để **loại** (bấm lại để bỏ loại).
+   - Bấm "Chạy đua với N mã" (Space): máy chủ chọn người thắng trong các mã còn lại; đếm ngược 3-2-1 và **đường đua** chỉ gồm các mã đó (8 mã bị loại 2 thì đua 6). Thời gian đua mặc định 20 giây, chỉnh ngay trên tab.
+   - Mã bị loại được ghi là "Không lên sân khấu" ở tab Người trúng giải và rời khỏi các lượt quay sau (Huỷ kết quả để đưa họ trở lại).
    - Có âm thanh (tổng hợp bằng Web Audio, không dùng file nhạc) và nút bật/tắt ở góc sân khấu.
    - Bấm "Trao giải" hoặc "Vắng mặt, bốc lại" để ghi nhận. Chỉ sau bước này kết quả mới hiện trên điện thoại người trúng và các màn hình khác.
    - Tab **Người trúng giải** liệt kê ai trúng giải gì, liên hệ, trạng thái; người đã có tên (kể cả vắng mặt) bị loại khỏi mọi lượt sau.

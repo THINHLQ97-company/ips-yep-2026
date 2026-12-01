@@ -92,7 +92,7 @@ test('actual shared public/vote helper and stage helper clear stale backgrounds 
 });
 test('isolated authorized API persists switches, explicit upload targets, resets and rejects invalid before mutation', { timeout: 20000 }, async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'preset-api-'));
-  fs.writeFileSync(path.join(dir, 'db.json'), JSON.stringify({ settings: { ...trio, theme: 'Manual Theme' } }));
+  fs.writeFileSync(path.join(dir, 'db.json'), JSON.stringify({ settings: { ...trio, theme: 'Manual Theme', themeRevealAt: '2000-01-01T00:00' } }));
   const env = { PATH: process.env.PATH, PORT: '0', DATA_DIR: dir, ADMIN_PASSWORD: 'local-test-only', PUBLIC_URL: '', SESSION_SECRET: '' };
   for (const k of ['DATABASE_URL','POSTGRES_URL','POSTGRESQL_URL','PGHOST','PGUSER','PGPASSWORD','PGDATABASE','PGPORT']) env[k] = '';
   // Do not load workspace secrets in integration tests.
