@@ -102,7 +102,7 @@
     var q = function (k) { return stage.querySelector('[data-k=' + k + ']'); };
     var road = q('road'), podium = q('podium'), hint = q('hint'), wall = q('wall'), zone = stage.querySelector('.race-zone');
     var leaders = q('leaders'), nextBtn = q('next'), cd = q('cd'), snd = q('snd'), callup = q('callup');
-    var running = false, waiting = null, phase = '', clock = null;
+    var running = false, waiting = null, phase = '', clock = null, endNow = null;
     function title(r, h) { q('round').textContent = r; q('h1').textContent = h; }
     function sndLabel() { snd.innerHTML = (SFX.enabled ? SPK_ON : SPK_OFF) + (SFX.enabled ? 'Âm thanh: bật' : 'Âm thanh: tắt'); snd.classList.toggle('off', !SFX.enabled); }
     snd.addEventListener('click', function (e) { e.stopPropagation(); SFX.toggle(); sndLabel(); });
@@ -152,11 +152,13 @@
       phase: function () { return phase; },
       /* stop wherever the draw is (e.g. the server refused the race) and go back to idle */
       abort: function () {
-        clearInterval(clock); clock = null; waiting = null; running = false; phase = ''; SFX.stopWait();
+        clearInterval(clock); clock = null; waiting = null; endNow = null; running = false; phase = ''; SFX.stopWait();
         nextBtn.classList.remove('on'); callup.classList.remove('on', 'done', 'urgent'); callup.innerHTML = ''; zone.classList.remove('calling');
       },
       /* the BTC's second click (button, click on the stage, or Space): resolves the pause between the two rounds */
       next: go,
+      /* "Kết thúc ngay": end the call-up minute early and go straight to removing absent codes */
+      endCall: function () { if (endNow) endNow(); },
       waiting: function () { return !!waiting; },
       /* round 1: every eligible code flickers on a 3D wall, then fades out until only the finalists stay lit.
          Resolves once the finalists are lit; the call-up step follows. */
@@ -197,13 +199,15 @@
         });
       },
       /* Call-up: the finalists (code + name) come up on stage within `sec` seconds. When the clock runs out the BTC
-         clicks the codes that did not show up (click again to undo), then starts the race. Resolves with those codes. */
+         clicks the codes that did not show up (click again to undo), then starts the race. "Kết thúc ngay" ends the
+         minute early. Resolves with { out: removed codes, early: ended before the minute was up }. */
       callUp: function (list, sec) {
         running = true; phase = 'callup'; sec = Math.max(1, Math.round(sec || 60));
         var out = {}, end = Date.now() + sec * 1000;
         title('Mời lên sân khấu', 'Các mã số lên sân khấu trong 1 phút');
         zone.classList.remove('finals'); zone.classList.add('qualifying', 'calling');
-        callup.innerHTML = '<div class="cu-clock"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="tr"/><circle cx="60" cy="60" r="52" class="fg" data-k="arc"/></svg><b data-k="left">' + sec + '</b><span>giây</span></div>' +
+        callup.innerHTML = '<div class="cu-side"><div class="cu-clock"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="tr"/><circle cx="60" cy="60" r="52" class="fg" data-k="arc"/></svg><b data-k="left">' + sec + '</b><span>giây</span></div>' +
+          '<button type="button" class="cu-skip" data-k="skip">Kết thúc ngay</button></div>' +
           '<div class="cu-grid" style="--n:' + list.length + '">' + list.map(function (f, i) {
             return '<button type="button" class="cu-card" disabled data-code="' + esc(f.code) + '" style="--c:' + Y.PALETTE[i % Y.PALETTE.length] + '"><b>' + esc(f.code) + '</b><span>' + esc(f.name || '') + '</span><em>Đã loại</em></button>';
           }).join('') + '</div>';
@@ -220,7 +224,9 @@
           nextBtn.disabled = !n;
         }
         return new Promise(function (resolve) {
-          var lastSec = sec;
+          var lastSec = sec, early = false;
+          endNow = function () { if (!clock) return; early = Date.now() < end; end = Date.now(); tick(); };
+          callup.querySelector('[data-k=skip]').addEventListener('click', function (e) { e.stopPropagation(); if (endNow) endNow(); });
           function tick() {
             var ms = Math.max(0, end - Date.now()), s = Math.ceil(ms / 1000);
             left.textContent = s;
@@ -228,11 +234,11 @@
             callup.classList.toggle('urgent', s <= 10);
             if (s < lastSec) { lastSec = s; if (s <= 10) SFX.setUrgent(true); }
             if (ms > 0) return;
-            clearInterval(clock); clock = null;
+            clearInterval(clock); clock = null; endNow = null;
             SFX.stopWait(); SFX.whoosh();
-            callup.classList.add('done'); left.textContent = '0';
-            title('Hết giờ', 'Bấm vào mã không có mặt để loại');
-            hint.innerHTML = 'Hết 1 phút. <b>Bấm vào mã vắng mặt để loại</b>, xong bấm chạy đua.';
+            callup.classList.add('done'); left.textContent = '0'; arc.style.strokeDashoffset = C.toFixed(1);
+            title(early ? 'Đã kết thúc' : 'Hết giờ', 'Bấm vào mã không có mặt để loại');
+            hint.innerHTML = (early ? 'Đã kết thúc thời gian chờ. ' : 'Hết 1 phút. ') + '<b>Bấm vào mã vắng mặt để loại</b>, xong bấm chạy đua.';
             cards.forEach(function (c) {
               c.disabled = false;
               c.addEventListener('click', function (e) {
@@ -244,7 +250,7 @@
             var ready = function () {
               if (!count()) { waiting = ready; return; }   // keep waiting: nobody left to race
               nextBtn.classList.remove('on'); nextBtn.disabled = false; nextBtn.textContent = 'Vào đường đua';
-              resolve(Object.keys(out).filter(function (k) { return out[k]; }));
+              resolve({ out: Object.keys(out).filter(function (k) { return out[k]; }), early: early });
             };
             waiting = ready;
           }

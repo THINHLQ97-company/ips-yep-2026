@@ -164,7 +164,7 @@ h2.gt { font-family: var(--f-t); font-size: 50px; line-height: 62px; text-transf
 .ticket .face::before { content: ''; position: absolute; inset: 0; border-radius: inherit; border: 3px solid rgba(255,255,255,.7); opacity: .35; mix-blend-mode: plus-lighter; pointer-events: none; }
 .ticket .face::after { content: ''; position: absolute; right: -60px; top: -60px; width: 260px; height: 260px; background: url(../images/ips-logo.png) 0 0 / auto 100% no-repeat; opacity: .14; transform: rotate(-8deg); pointer-events: none; }
 .ticket .lbl { font-size: 15px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: rgba(255,255,255,.85); }
-.ticket .num { font-family: var(--f-t); font-size: 150px; line-height: 1; font-weight: 700; letter-spacing: -.04em; margin: 6px 0 4px; background: linear-gradient(180deg, #fff 10%, var(--gold) 95%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; transform: translateZ(50px); filter: drop-shadow(0 10px 18px rgba(0,0,0,.4)); }
+.ticket .num { font-family: var(--f-t); font-size: 150px; line-height: 1; font-weight: 700; letter-spacing: .02em; font-variant-numeric: tabular-nums; margin: 6px 0 4px; background: linear-gradient(180deg, #fff 10%, var(--gold) 95%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; transform: translateZ(50px); filter: drop-shadow(0 10px 18px rgba(0,0,0,.4)); }
 .ticket .who { font-family: var(--f-d); font-size: 28px; font-weight: 600; line-height: 36px; }
 .ticket .meta { color: rgba(255,255,255,.8); font-size: 17px; }
 .ticket .cut { margin: 22px -36px 18px; border-top: 2px dashed rgba(255,255,255,.35); position: relative; }

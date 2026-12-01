@@ -157,4 +157,8 @@ test('isolated HTTP validation, sample generation and legacy retention', { timeo
   assert.ok(noShow.every(w => w.status === 'absent'));
   const again = await (await post('/admin/api/draw', { tier: 'g5' }, cookie)).json();
   assert.ok(again.field.every(f => !absent.includes(f.code) && f.code !== run.winner.code));   // they left the pool
+  // "Kết thúc ngay": the BTC ends the minute early, the race runs straight away
+  const early = await post('/admin/api/draw/run', { id: again.draw.id, out: [], early: true }, cookie);
+  assert.equal(early.status, 200);
+  assert.equal((await early.json()).field.length, 8);
 });

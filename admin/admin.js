@@ -4,7 +4,7 @@
   var Y = window.YEP, $ = Y.$, $$ = Y.$$, esc = Y.esc, api = Y.api;
   var root = $('#root');
   var D = null, ST = null, tab = (location.hash || '#overview').slice(1), q = '', deptF = '';
-  var TABS = [['overview', 'Tổng quan'], ['checkins', 'Danh sách check-in'], ['vote', 'Bình chọn'], ['prizes', 'Giải thưởng'], ['draw', 'Mở lối đón lộc'], ['winners', 'Người trúng giải'], ['look', 'Giao diện & sự kiện'], ['data', 'Dữ liệu']];
+  var TABS = [['overview', 'Tổng quan'], ['checkins', 'Danh sách check-in'], ['vote', 'Bình chọn'], ['prizes', 'Giải thưởng'], ['draw', 'Mở lối đón lộc'], ['pool', 'Danh sách quay số'], ['winners', 'Người trúng giải'], ['look', 'Giao diện & sự kiện'], ['data', 'Dữ liệu']];
 
   function toast(t, bad) { var el = $('#toast'); el.textContent = t; el.className = 'toast' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(function () { el.className = 'toast hidden'; }, 2800); }
   function fail(e) { if (e && e.status === 401) return showLogin(); toast((e && e.error) || 'Có lỗi.', true); }
@@ -24,7 +24,7 @@
   /* ───────── shell ───────── */
   function shell() {
     root.innerHTML = '<div class="app"><aside class="side"><div class="logo"><span class="logo-chip"><img src="/images/ips-logo-color.png" alt="IPS · Hơn cả dịch vụ"></span><small>YEP 2026 · Dashboard BTC</small></div>' +
-      TABS.map(function (t) { return '<button class="tab" data-tab="' + t[0] + '">' + t[1] + (t[0] === 'checkins' ? '<span class="count" id="cCount">0</span>' : t[0] === 'winners' ? '<span class="count" id="wCount">0</span>' : '') + '</button>'; }).join('') +
+      TABS.map(function (t) { return '<button class="tab" data-tab="' + t[0] + '">' + t[1] + (t[0] === 'checkins' ? '<span class="count" id="cCount">0</span>' : t[0] === 'pool' ? '<span class="count" id="pCount">0</span>' : t[0] === 'winners' ? '<span class="count" id="wCount">0</span>' : '') + '</button>'; }).join('') +
       '<div class="foot"><span class="live" id="liveDot"><i></i>Cập nhật trực tiếp</span><a href="/" target="_blank" rel="noopener">Mở trang check-in ↗</a><a href="/screen/" target="_blank" rel="noopener">Mở màn hình bình chọn ↗</a><button type="button" id="logout">Đăng xuất</button></div></aside>' +
       '<main class="content" id="main"></main></div>';
     $$('.side .tab').forEach(function (b) { b.addEventListener('click', function () { go(b.dataset.tab); }); });
@@ -46,8 +46,9 @@
     if (!D) return;
     $('#cCount').textContent = D.attendees.length;
     $('#wCount').textContent = D.winners.filter(function (w) { return w.status === 'won'; }).length;
+    $('#pCount').textContent = poolRows().filter(function (r) { return r.st === 'in'; }).length;
     var m = $('#main');
-    var V = { overview: vOverview, checkins: vCheckins, vote: vVote, prizes: vPrizes, draw: vDraw, winners: vWinners, look: vLook, data: vData }[tab];
+    var V = { overview: vOverview, checkins: vCheckins, vote: vVote, prizes: vPrizes, draw: vDraw, pool: vPool, winners: vWinners, look: vLook, data: vData }[tab];
     V(m, full);
   }
   function head(title, sub, right) { return '<div class="head"><div><h1>' + title + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div><div class="right">' + (right || '') + '</div></div>'; }
@@ -270,7 +271,7 @@
     var out = {}; D.winners.forEach(function (w) { out[w.attendeeId] = 1; });
     var pool = D.attendees.filter(function (a) { return !out[a.id]; });
     if (full || !$('#stageBox')) {
-      m.innerHTML = head('Mở lối đón lộc', 'Bốc tối đa 8 mã vào đường đua. Các mã có 1 phút để lên sân khấu; hết giờ, bấm vào mã vắng mặt để loại rồi bấm chạy đua. Người thắng được máy chủ chọn ngẫu nhiên trong các mã còn lại, đường đua chỉ là phần trình diễn.', '<label class="f" style="flex-direction:row;display:flex;align-items:center;gap:8px;margin-right:6px">Thời gian đua<input class="i" id="raceSec" type="number" min="5" max="120" style="width:80px" value="' + esc(D.settings.raceSeconds || 20) + '">giây</label><button class="btn" id="fsBtn">Toàn màn hình (F)</button><button class="btn primary" id="goBtn">Bốc mã vào đường đua (Space)</button>') +
+      m.innerHTML = head('Mở lối đón lộc', 'Bốc tối đa 8 mã vào đường đua. Các mã có 1 phút để lên sân khấu (bấm "Kết thúc ngay" nếu đã đủ người); hết giờ, bấm vào mã vắng mặt để loại rồi bấm chạy đua. Người thắng được máy chủ chọn ngẫu nhiên trong các mã còn lại, đường đua chỉ là phần trình diễn.', '<label class="f" style="flex-direction:row;display:flex;align-items:center;gap:8px;margin-right:6px">Thời gian đua<input class="i" id="raceSec" type="number" min="5" max="120" style="width:80px" value="' + esc(D.settings.raceSeconds || 20) + '">giây</label><button class="btn" id="fsBtn">Toàn màn hình (F)</button><button class="btn primary" id="goBtn">Bốc mã vào đường đua (Space)</button>') +
         '<div class="draw-ctl" id="tiers"></div><div class="draw-grid"><div><div class="stage-box stage-wrap" id="stageBox"><div class="stage" id="stage"></div></div><p class="hint" id="poolInfo" style="margin-top:8px"></p></div>' +
         '<div class="panel wl" id="wl"></div></div>';
       var stage = $('#stage');
@@ -284,7 +285,8 @@
     $('#tiers').innerHTML = T.slice().reverse().map(function (x) { return '<button class="chip' + (x.id === drawTier ? ' on' : '') + (won(x.id) >= x.count ? ' done' : '') + '" data-t="' + esc(x.id) + '" style="--c:' + esc(x.color) + '"><i></i>' + esc(x.name) + ' · ' + won(x.id) + '/' + x.count + '</button>'; }).join('');
     $$('#tiers .chip').forEach(function (b) { b.addEventListener('click', function () { if (race.busy()) return; drawTier = b.dataset.t; vDraw(m, false); }); });
     syncGo(t, left, pool.length);
-    $('#poolInfo').textContent = pool.length + ' người đủ điều kiện (đã check-in, chưa trúng giải).';
+    $('#poolInfo').innerHTML = pool.length + ' người còn trong vòng quay. <a href="#pool" data-pool>Xem danh sách quay số →</a>';
+    $('#poolInfo [data-pool]').addEventListener('click', function (e) { e.preventDefault(); go('pool'); });
     $('#wl').innerHTML = '<h2>Danh sách trúng thưởng</h2>' + T.map(function (x) {
       var ws = D.winners.filter(function (w) { return w.tier === x.id; }).sort(function (a, b) { return a.at - b.at; });
       return '<h3 style="--c:' + esc(x.color) + '">' + esc(x.name) + ' · ' + esc(x.item) + '</h3><ol>' + (ws.length ? ws.map(function (w) { return '<li class="' + (w.status === 'absent' ? 'absent' : '') + '"><b>' + esc(w.code) + '</b><span>' + esc(w.name) + ' · ' + esc(w.dept) + (w.status === 'absent' ? (w.noShow ? ' (không lên sân khấu)' : ' (vắng)') : '') + '</span></li>'; }).join('') : '<li><span class="hint">Chưa có</span></li>') + '</ol>';
@@ -296,7 +298,7 @@
   function syncGo(t, left, poolSize) {
     var b = $('#goBtn'); if (!b || !race) return;
     if (race.waiting()) { var n = $$('#stage .cu-card').length - $$('#stage .cu-card.out').length; b.textContent = n ? 'Chạy đua với ' + n + ' mã (Space)' : 'Cần ít nhất 1 mã'; b.disabled = !n; return; }
-    if (race.phase() === 'callup') { b.textContent = 'Đang chờ lên sân khấu…'; b.disabled = true; return; }
+    if (race.phase() === 'callup') { b.textContent = 'Kết thúc 1 phút ngay (Space)'; b.disabled = false; return; }
     if (race.busy()) { b.textContent = 'Đang bốc thăm…'; b.disabled = true; return; }
     b.textContent = 'Bốc mã vào đường đua (Space)';
     if (t !== undefined) b.disabled = !t || left <= 0 || !poolSize;
@@ -304,6 +306,7 @@
   function start() {
     if (!race) return;
     if (race.waiting()) { race.next(); syncGo(); return; }   // after the minute: race with the codes still on stage
+    if (race.phase() === 'callup') { race.endCall(); syncGo(); return; }   // "Kết thúc ngay": end the minute early
     if (race.busy() || $('#goBtn').disabled) return;
     YEPSfx && YEPSfx.unlock();
     var ms = Math.max(5, Math.min(120, +D.settings.raceSeconds || 20)) * 1000, drawId = '';
@@ -313,7 +316,7 @@
       var codes = r.field.map(function (f) { return f.code; });
       return race.qualify(r.wall || codes, codes)                                   // the finalists light up on the wall
         .then(function () { return race.callUp(r.field, (r.draw.callUpMs || 60000) / 1000); })   // 1 minute to come on stage
-        .then(function (out) { return api('/admin/api/draw/run', { body: { id: drawId, out: out } }); })
+        .then(function (c) { return api('/admin/api/draw/run', { body: { id: drawId, out: c.out, early: c.early } }); })
         .then(function (x) {
           drawId = '';
           if (x.absent.length) toast('Đã loại ' + x.absent.join(', ') + ' vì không lên sân khấu');
@@ -338,6 +341,47 @@
     if (e.code === 'Space') { e.preventDefault(); start(); }
     if (e.key === 'f' || e.key === 'F') fullscreen();
   });
+
+  /* Who is still in the draw, and who left it and why: prize won, absent when called on stage (1 minute), absent at the prize. */
+  var poolF = 'in', poolQ = '';
+  var POOL_ST = [['in', 'Còn trong vòng quay', 'p-ok'], ['won', 'Đã trúng thưởng', 'p-warn'], ['noshow', 'Không lên sân khấu sau 1 phút', 'p-dim'], ['absent', 'Vắng mặt khi nhận giải', 'p-dim']];
+  function poolRows() {
+    var by = {}; D.winners.forEach(function (w) { if (!by[w.attendeeId] || w.at > by[w.attendeeId].at) by[w.attendeeId] = w; });
+    return D.attendees.map(function (a) {
+      var w = by[a.id], st = !w ? 'in' : w.status === 'won' ? 'won' : w.noShow ? 'noshow' : 'absent';
+      return { a: a, w: w, st: st };
+    });
+  }
+  function vPool(m, full) {
+    var rows = poolRows(), n = {}; POOL_ST.forEach(function (s) { n[s[0]] = 0; }); rows.forEach(function (r) { n[r.st]++; });
+    if (full || !$('#poolTbl')) {
+      m.innerHTML = head('Danh sách quay số', 'Ai còn trong vòng quay, ai đã ra khỏi vòng quay và vì sao. Cập nhật trực tiếp sau mỗi lượt quay.', '<button class="btn" id="poolExp">Xuất Excel (CSV)</button>') +
+        '<div class="kpis" id="poolKpi"></div>' +
+        '<div class="filters"><input class="i" id="poolQ" aria-label="Tìm trong danh sách quay số" placeholder="Tìm mã, tên, SĐT, khối/phòng ban/dự án" value="' + esc(poolQ) + '"><span class="hint" id="poolCnt"></span></div>' +
+        '<div class="table-wrap"><table><thead><tr><th>Mã</th><th>Họ và tên</th><th>Số điện thoại</th><th>Khối/Phòng ban/Dự án</th><th>Trạng thái</th><th>Giải · lượt quay</th><th>Giờ</th></tr></thead><tbody id="poolTbl"></tbody></table></div>';
+      $('#poolQ').addEventListener('input', function () { poolQ = this.value; vPool(m, false); });
+      $('#poolExp').addEventListener('click', function () { location.href = '/admin/api/export.csv'; });
+    }
+    $('#poolKpi').innerHTML = POOL_ST.map(function (s, i) {
+      return '<button type="button" class="kpi pool-kpi' + (poolF === s[0] ? ' on' : '') + '" data-pf="' + s[0] + '" style="--c:' + ['#0089cf', '#ffc928', '#8a93a6', '#ed1c24'][i] + '"><div class="l">' + s[1] + '</div><div class="v">' + n[s[0]] + '</div><div class="s">' + (poolF === s[0] ? 'Đang xem' : 'Bấm để xem') + '</div></button>';
+    }).join('');
+    $$('#poolKpi [data-pf]').forEach(function (b) { b.addEventListener('click', function () { poolF = b.dataset.pf; vPool(m, false); }); });
+    var s = poolQ.toLowerCase().trim(), sd = s.replace(/\D/g, '');
+    var list = rows.filter(function (r) {
+      var a = r.a;
+      return r.st === poolF && (!s || [a.code, a.name, Y.unitOf(a)].join(' ').toLowerCase().indexOf(s) >= 0 || (sd.length >= 4 && String(a.phone || '').indexOf(sd.replace(/^84/, '0')) >= 0));
+    }).sort(function (x, y) { return poolF === 'in' ? x.a.code.localeCompare(y.a.code) : y.w.at - x.w.at; });
+    $('#poolCnt').textContent = list.length + ' người';
+    var label = {}; POOL_ST.forEach(function (st) { label[st[0]] = st; });
+    $('#poolTbl').innerHTML = list.length ? list.map(function (r) {
+      var a = r.a, w = r.w, L = label[r.st];
+      return '<tr><td class="code">' + esc(a.code) + '</td><td><b>' + esc(a.name) + '</b>' + (a.sample ? ' <span class="pill p-dim">mẫu</span>' : '') + '</td>' +
+        '<td style="white-space:nowrap">' + esc(a.phone ? Y.fmtPhone(a.phone) : '—') + '</td><td>' + esc(Y.unitOf(a) || '—') + '</td>' +
+        '<td><span class="pill ' + L[2] + '">' + L[1] + '</span></td>' +
+        '<td>' + (w ? esc(w.tierName) + '<span class="s">' + esc(w.item) + '</span>' : '—') + '</td>' +
+        '<td>' + (w ? esc(Y.fmtT(w.at)) : '—') + '</td></tr>';
+    }).join('') : '<tr><td colspan="7" class="empty">' + (poolF === 'in' ? 'Không còn ai trong vòng quay.' : 'Chưa có ai.') + '</td></tr>';
+  }
 
   function vWinners(m) {
     var T = D.settings.prizes, byId = {}; D.attendees.forEach(function (a) { byId[a.id] = a; });

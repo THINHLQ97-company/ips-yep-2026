@@ -369,7 +369,8 @@ async function admin(req, res, url) {
   if (p === '/admin/api/draw/run' && req.method === 'POST') {
     const b = await readJson(req), d = pendingDraw;
     if (!d || d.id !== b.id) return send(res, 409, { error: 'Lượt bốc này đã hết hiệu lực. Vui lòng bốc lại.' });
-    if (now() - d.at < CALL_UP_MS) return send(res, 409, { error: 'Chưa hết 1 phút chờ lên sân khấu.' });
+    // the BTC may end the minute early ("Kết thúc ngay"); otherwise the minute must be over
+    if (!b.early && now() - d.at < CALL_UP_MS) return send(res, 409, { error: 'Chưa hết 1 phút chờ lên sân khấu.' });
     const tier = db.settings.prizes.find((t) => t.id === d.tier);
     if (!tier) { pendingDraw = null; return send(res, 409, { error: 'Giải này không còn trong danh sách.' }); }
     if (db.winners.filter((w) => w.tier === tier.id && w.status === 'won').length >= tier.count) { pendingDraw = null; return send(res, 409, { error: 'Giải này đã trao đủ.' }); }
@@ -383,7 +384,7 @@ async function admin(req, res, url) {
     const w = present[crypto.randomInt(present.length)];   // the winner is chosen here, among those on stage, before the race
     const win = row(w, 'won');
     db.winners.push(win);
-    store.audit('bốc thăm', 'BTC', `${tier.name}: ${w.code} ${w.name} (đua ${present.length} mã` + (absent.length ? `, loại ${absent.map((a) => a.code).join(', ')} vì không lên sân khấu)` : ')'));
+    store.audit('bốc thăm', 'BTC', `${tier.name}: ${w.code} ${w.name} (đua ${present.length} mã` + (absent.length ? `, loại ${absent.map((a) => a.code).join(', ')} vì không lên sân khấu` : '') + (b.early ? ', kết thúc chờ sớm)' : ')'));
     changed(true);
     return send(res, 200, { winner: win, tier, field: present.map((a) => a.code), absent: absent.map((a) => a.code) });
   }
