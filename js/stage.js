@@ -90,7 +90,7 @@
     // LEN = length of the track in world px; VIEW = length of the 3D plane actually drawn (a window that scrolls with the camera)
     var LEN = 7000, VIEW = 2600, START = 120, FINISH = 400, LANE = 120;
     stage.innerHTML =
-      '<div class="st-title"><div class="eyebrow"><span class="logo-chip"><img src="/images/ips-logo-color.png" alt="IPS · Hơn cả dịch vụ"></span><span data-k="round">Mở lối đón lộc</span></div><h1 data-k="h1">Đường đua Lối Riêng</h1></div>' +
+      '<div class="st-title"><div class="eyebrow"><span class="logo-chip"><img src="/images/ips-logo-color.png" alt="IPS · Hơn cả dịch vụ"></span><span data-k="round">Quay số may mắn</span></div><h1 data-k="h1">Mở lối đón lộc</h1></div>' +
       '<div class="podium-zone" data-k="podium"></div>' +
       '<div class="race-zone"><div class="road" data-k="road" style="--len:' + VIEW + 'px"></div><div class="wall-zone"><div class="wall" data-k="wall"></div></div></div>' +
       '<div class="leaders st-glass" data-k="leaders"><h4>Đang dẫn đầu</h4><ol></ol></div>' +
@@ -144,7 +144,7 @@
         if (running) return;
         zone.classList.remove('qualifying', 'finals', 'calling'); leaders.classList.remove('on'); nextBtn.classList.remove('on');
         callup.classList.remove('on'); callup.innerHTML = ''; phase = '';
-        title('Mở lối đón lộc', 'Đường đua Lối Riêng');
+        title('Quay số may mắn', 'Mở lối đón lộc');
         lanes(codes.length ? codes : ['???', '???', '???', '???', '???', '???']);
         hint.innerHTML = 'Ai sẽ chạm biểu tượng IPS đầu tiên?';
       },
@@ -255,7 +255,7 @@
         running = true; phase = 'race'; SFX.unlock(); lanes(field);
         callup.classList.remove('on', 'done', 'urgent'); zone.classList.remove('calling'); setTimeout(function () { callup.innerHTML = ''; }, 400);
         ms = Y.reduce ? 2000 : (ms || 20000);
-        title('Vòng 2 · Chung kết', 'Đường đua Lối Riêng');
+        title('Vòng 2 · Chung kết', 'Mở lối đón lộc');
         hint.innerHTML = 'Ai sẽ chạm biểu tượng IPS đầu tiên?';
         zone.classList.remove('qualifying'); zone.classList.add('finals'); leaders.classList.add('on');
         setTimeout(function () { wall.innerHTML = ''; }, 350);
