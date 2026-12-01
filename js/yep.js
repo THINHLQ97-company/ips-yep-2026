@@ -158,7 +158,7 @@
       '<div class="who">' + esc(me.name) + '</div><div class="meta">' + esc(Y.unitOf(me)) + '</div>' +
       '<div class="cut"></div><div class="row"><span class="pill"><i></i>Check-in ' + esc(Y.fmtT(me.createdAt)) + '</span>' +
       (perf ? '<span class="pill" style="--c:' + esc(perf.color) + '"><i></i>Đã bình chọn: ' + esc(perf.name) + '</span>' : '') + '</div>' +
-      wins.map(function (w) { return '<div class="won">Chúc mừng! Bạn trúng ' + esc(w.tierName) + ': ' + esc(w.item) + '. Mời bạn lên sân khấu nhận quà.</div>'; }).join('') +
+      wins.map(function (w) { return '<div class="won">Chúc mừng! Bạn trúng ' + esc(w.tierName) + ': ' + esc(w.item) + '. Mời bạn lên sân khấu nhận quà ngay (trong 1 phút).</div>'; }).join('') +
       '<p class="hist">Lịch sử truy cập: ' + esc(hist) + '</p></div></div></div>' +
       '<div class="actions" style="margin-top:28px;justify-content:flex-start"><a class="cta vote-cta" href="/vote/" data-vote-link>Bình chọn văn nghệ</a><button type="button" class="cta line" data-go="prizes">Xem giải thưởng</button></div>';
   }

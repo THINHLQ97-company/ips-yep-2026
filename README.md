@@ -56,13 +56,11 @@ Lần đầu chạy với PostgreSQL, nếu còn file `data/db.json` cũ thì d�
 2. **Bình chọn**: BTC bật "Cổng bình chọn" trong dashboard. Người đã check-in chọn 1 tiết mục (đổi ý được khi cổng còn mở).
    `/screen/` hiển thị mỗi tiết mục là một tòa nhà 3D, **mỗi 10 phiếu thêm một tầng** (chỉnh ở tab Bình chọn); tòa cao nhất được thắp biểu tượng IPS.
 3. **Mở lối đón lộc** (quay số, phím F toàn màn hình):
-   - Bấm "Bốc mã vào đường đua" (Space): máy chủ chọn ngẫu nhiên (crypto) tối đa **8 mã** trong những người đã check-in và chưa có tên trong danh sách trúng giải; màn hình chạy **vòng loại** (bức tường mã số) rồi hiện 8 mã kèm họ tên.
-   - **Đồng hồ 1 phút** (có nhạc chờ, 10 giây cuối nhịp nhanh hơn) để các mã lên sân khấu. Đủ người sớm thì bấm **"Kết thúc ngay"** (hoặc Space). Hết giờ mới bấm được: bấm vào mã không có mặt để **loại** (bấm lại để bỏ loại).
-   - Bấm "Chạy đua với N mã" (Space): máy chủ chọn người thắng trong các mã còn lại; đếm ngược 3-2-1 và **đường đua** chỉ gồm các mã đó (8 mã bị loại 2 thì đua 6). Thời gian đua mặc định 20 giây, chỉnh ngay trên tab.
-   - Mã bị loại được ghi là "Không lên sân khấu" ở tab Người trúng giải và rời khỏi các lượt quay sau (Huỷ kết quả để đưa họ trở lại).
-   - Tab **Danh sách quay số**: ai còn trong vòng quay, ai đã ra khỏi vòng quay và vì sao (đã trúng thưởng / không lên sân khấu sau 1 phút / vắng mặt khi nhận giải), có ô tìm kiếm.
+   - Bấm "Bốc mã vào đường đua" (Space): máy chủ chọn ngẫu nhiên (crypto) **người trúng** và 7 mã khác trong những người đã check-in và chưa có tên trong danh sách trúng giải; màn hình chạy **vòng loại** (bức tường mã số) rồi dừng ở 8 mã vào chung kết. Không ai phải lên sân khấu ở bước này.
+   - Bấm lần 2: đếm ngược 3-2-1 và **đường đua** tới biểu tượng IPS. Thời gian đua mặc định 20 giây, chỉnh ngay trên tab.
+   - Công bố người trúng: thẻ trúng giải kèm **đồng hồ 1 phút** (có nhạc chờ) để người trúng lên sân khấu; điện thoại của người trúng hiện giải ngay lúc này. Lên kịp: bấm **"Trao giải"**. Quá 1 phút (hoặc bấm "Kết thúc ngay"): bấm **"Vắng mặt, quay lại"**, người đó bị ghi vắng, rời vòng quay, và giải được **quay lại ngay**.
+   - Tab **Danh sách quay số**: ai còn trong vòng quay, ai đã ra khỏi vòng quay (đã trúng thưởng / trúng nhưng không lên sân khấu sau 1 phút), có ô tìm kiếm.
    - Có âm thanh (tổng hợp bằng Web Audio, không dùng file nhạc) và nút bật/tắt ở góc sân khấu.
-   - Bấm "Trao giải" hoặc "Vắng mặt, bốc lại" để ghi nhận. Chỉ sau bước này kết quả mới hiện trên điện thoại người trúng và các màn hình khác.
    - Tab **Người trúng giải** liệt kê ai trúng giải gì, liên hệ, trạng thái; người đã có tên (kể cả vắng mặt) bị loại khỏi mọi lượt sau.
 4. **Sau sự kiện**: Dữ liệu → Xuất Excel (CSV) gồm mã, thông tin, giờ check-in, số lần mở trang, tiết mục đã bình chọn, giải thưởng.
 

@@ -37,8 +37,8 @@ const DEPTS = ['Ban Giám Đốc', 'Phòng Kế Toán', 'Khối Vận Hành', 'K
 // The form asks only for the department; FIFA is one entry in the list. `type` is kept on each record for older data and reports.
 const typeOf = (dept) => dept === 'FIFA' ? 'FIFA' : 'IPS';
 const deptOf = (a) => a.dept || (a.type && a.type !== 'IPS' ? a.type : '');   // older FIFA/Sakura records had no department
-// lucky draw: finalists get one minute to come up on stage before absent codes can be removed (CALL_UP_SECONDS only for tests/rehearsal)
-const CALL_UP_MS = Math.max(0, Number(env.CALL_UP_SECONDS === undefined || env.CALL_UP_SECONDS === '' ? 60 : env.CALL_UP_SECONDS) || 0) * 1000;
+// lucky draw: the winner has one minute to come on stage, otherwise the prize is drawn again (WINNER_WAIT_SECONDS for rehearsal)
+const WAIT_MS = Math.max(5, Number(env.WINNER_WAIT_SECONDS || 60) || 60) * 1000;
 
 /* ── helpers ── */
 const now = () => Date.now();
@@ -108,7 +108,7 @@ function publicStatus() {
 
 /* ── live updates (SSE) ── */
 const clients = new Set();
-let pushTimer = null, adminDirty = false, pendingDraw = null;
+let pushTimer = null, adminDirty = false;
 function changed(admin) {
   adminDirty = adminDirty || !!admin;
   store.save();
@@ -346,9 +346,7 @@ async function admin(req, res, url) {
     await store.putUpload(name, ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg', buf);
     return send(res, 200, { url: '/uploads/' + name });
   }
-  // Lucky draw, in two calls. 1) /draw picks up to 8 finalists among everyone eligible. Their codes go on screen with a
-  // one-minute clock to come up on stage. 2) After the minute, /draw/run gets the codes that did not show up: they are
-  // recorded as absent (and leave the pool like any absent winner), and the server picks the winner among those present.
+  // Lucky draw: the server picks the winner and 7 more codes for the race, before any animation.
   if (p === '/admin/api/draw' && req.method === 'POST') {
     const b = await readJson(req), tier = db.settings.prizes.find((t) => t.id === b.tier);
     if (!tier) return send(res, 400, { error: 'Vui lòng chọn giải.' });
@@ -356,45 +354,31 @@ async function admin(req, res, url) {
     const out = new Set(db.winners.map((w) => w.attendeeId));
     const pool = db.attendees.filter((a) => !out.has(a.id));
     if (!pool.length) return send(res, 409, { error: 'Không còn người đủ điều kiện.' });
-    const shuffled = pool.slice();
-    for (let i = shuffled.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]; }
-    const field = shuffled.slice(0, 8);
-    pendingDraw = { id: token(9), tier: tier.id, at: now(), field: field.map((a) => a.id) };
-    store.audit('chọn mã vào đường đua', 'BTC', `${tier.name}: ${field.map((a) => a.code).join(', ')} (trong ${pool.length} người)`);
-    // round 1 wall: every eligible code (capped at 400 on screen, finalists always included), shuffled
-    const wall = shuffled.slice(0, 400).map((a) => a.code);
-    for (let i = wall.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [wall[i], wall[j]] = [wall[j], wall[i]]; }
-    return send(res, 200, { draw: { id: pendingDraw.id, callUpMs: CALL_UP_MS }, tier, field: field.map((a) => ({ code: a.code, name: a.name })), wall, poolSize: pool.length });
-  }
-  if (p === '/admin/api/draw/run' && req.method === 'POST') {
-    const b = await readJson(req), d = pendingDraw;
-    if (!d || d.id !== b.id) return send(res, 409, { error: 'Lượt bốc này đã hết hiệu lực. Vui lòng bốc lại.' });
-    // the BTC may end the minute early ("Kết thúc ngay"); otherwise the minute must be over
-    if (!b.early && now() - d.at < CALL_UP_MS) return send(res, 409, { error: 'Chưa hết 1 phút chờ lên sân khấu.' });
-    const tier = db.settings.prizes.find((t) => t.id === d.tier);
-    if (!tier) { pendingDraw = null; return send(res, 409, { error: 'Giải này không còn trong danh sách.' }); }
-    if (db.winners.filter((w) => w.tier === tier.id && w.status === 'won').length >= tier.count) { pendingDraw = null; return send(res, 409, { error: 'Giải này đã trao đủ.' }); }
-    const gone = new Set(Array.isArray(b.out) ? b.out.map((c) => str(c, 3)) : []);
-    const field = d.field.map((id) => db.attendees.find((a) => a.id === id)).filter(Boolean);
-    const absent = field.filter((a) => gone.has(a.code)), present = field.filter((a) => !gone.has(a.code));
-    if (!present.length) return send(res, 409, { error: 'Tất cả mã đều bị loại. Bỏ chọn bớt mã hoặc bốc lại.' });
-    pendingDraw = null;
-    const t = now(), row = (a, status) => ({ id: token(9), attendeeId: a.id, code: a.code, name: a.name, title: a.title || '', dept: deptOf(a), type: a.type, tier: tier.id, tierName: tier.name, item: tier.item, at: t, status });
-    for (const a of absent) db.winners.push(Object.assign(row(a, 'absent'), { revealed: true, noShow: true }));
-    const w = present[crypto.randomInt(present.length)];   // the winner is chosen here, among those on stage, before the race
-    const win = row(w, 'won');
-    db.winners.push(win);
-    store.audit('bốc thăm', 'BTC', `${tier.name}: ${w.code} ${w.name} (đua ${present.length} mã` + (absent.length ? `, loại ${absent.map((a) => a.code).join(', ')} vì không lên sân khấu` : '') + (b.early ? ', kết thúc chờ sớm)' : ')'));
+    const w = pool[crypto.randomInt(pool.length)];
+    const others = pool.filter((a) => a.id !== w.id);
+    for (let i = others.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [others[i], others[j]] = [others[j], others[i]]; }
+    const field = [w, ...others.slice(0, 7)].map((a) => a.code);
+    for (let i = field.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [field[i], field[j]] = [field[j], field[i]]; }
+    const row = { id: token(9), attendeeId: w.id, code: w.code, name: w.name, title: w.title || '', dept: deptOf(w), type: w.type, tier: tier.id, tierName: tier.name, item: tier.item, at: now(), status: 'won' };
+    db.winners.push(row);
+    store.audit('bốc thăm', 'BTC', `${tier.name}: ${w.code} ${w.name} (trong ${pool.length} người)`);
     changed(true);
-    return send(res, 200, { winner: win, tier, field: present.map((a) => a.code), absent: absent.map((a) => a.code) });
+    // round 1 wall: every eligible code (capped at 400 on screen, finalists always included), shuffled
+    const wall = [...field, ...others.slice(7, 400 - field.length).map((a) => a.code)];
+    for (let i = wall.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [wall[i], wall[j]] = [wall[j], wall[i]]; }
+    return send(res, 200, { winner: row, tier, field, wall, poolSize: pool.length, waitMs: WAIT_MS });
   }
-  if (p === '/admin/api/draw/cancel' && req.method === 'POST') { pendingDraw = null; return send(res, 200, { ok: true }); }
   if (p === '/admin/api/winner' && req.method === 'POST') {
     const b = await readJson(req), w = db.winners.find((x) => x.id === b.id);
     if (!w) return send(res, 404, { error: 'Không tìm thấy.' });
     w.revealed = true;   // the race is over: phones and screens may show it now
-    w.status = b.status === 'absent' ? 'absent' : 'won';
-    store.audit(w.status === 'absent' ? 'vắng mặt' : 'trao giải', 'BTC', `${w.tierName}: ${w.code} ${w.name}`);
+    if (b.status === 'called') {   // winner card on screen: the winner's phone shows the prize, the minute starts
+      w.calledAt = now(); store.audit('mời lên nhận giải', 'BTC', `${w.tierName}: ${w.code} ${w.name}`);
+    } else {
+      w.status = b.status === 'absent' ? 'absent' : 'won';
+      w.noShow = w.status === 'absent';   // absent = did not come on stage within the minute
+      store.audit(w.status === 'absent' ? 'vắng mặt (quá 1 phút)' : 'trao giải', 'BTC', `${w.tierName}: ${w.code} ${w.name}`);
+    }
     changed(true);
     return send(res, 200, { ok: true });
   }

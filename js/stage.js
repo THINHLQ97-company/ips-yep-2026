@@ -95,13 +95,12 @@
       '<div class="race-zone"><div class="road" data-k="road" style="--len:' + VIEW + 'px"></div><div class="wall-zone"><div class="wall" data-k="wall"></div></div></div>' +
       '<div class="leaders st-glass" data-k="leaders"><h4>Đang dẫn đầu</h4><ol></ol></div>' +
       '<div class="race-hint" data-k="hint">Ai sẽ chạm biểu tượng IPS đầu tiên?</div>' +
-      '<div class="callup" data-k="callup"></div>' +
       '<button type="button" class="next-step" data-k="next">Vào đường đua</button>' +
       '<div class="countdown" data-k="cd"></div>' +
       '<button type="button" class="sound-btn" data-k="snd"></button>';
     var q = function (k) { return stage.querySelector('[data-k=' + k + ']'); };
     var road = q('road'), podium = q('podium'), hint = q('hint'), wall = q('wall'), zone = stage.querySelector('.race-zone');
-    var leaders = q('leaders'), nextBtn = q('next'), cd = q('cd'), snd = q('snd'), callup = q('callup');
+    var leaders = q('leaders'), nextBtn = q('next'), cd = q('cd'), snd = q('snd');
     var running = false, waiting = null, phase = '', clock = null, endNow = null;
     function title(r, h) { q('round').textContent = r; q('h1').textContent = h; }
     function sndLabel() { snd.innerHTML = (SFX.enabled ? SPK_ON : SPK_OFF) + (SFX.enabled ? 'Âm thanh: bật' : 'Âm thanh: tắt'); snd.classList.toggle('off', !SFX.enabled); }
@@ -143,25 +142,27 @@
       idle: function (codes) {
         if (running) return;
         zone.classList.remove('qualifying', 'finals', 'calling'); leaders.classList.remove('on'); nextBtn.classList.remove('on');
-        callup.classList.remove('on'); callup.innerHTML = ''; phase = '';
+        phase = '';
         title('Quay số may mắn', 'Mở lối đón lộc');
         lanes(codes.length ? codes : ['???', '???', '???', '???', '???', '???']);
         hint.innerHTML = 'Ai sẽ chạm biểu tượng IPS đầu tiên?';
       },
       busy: function () { return running; },
       phase: function () { return phase; },
-      /* stop wherever the draw is (e.g. the server refused the race) and go back to idle */
+      /* stop wherever the draw is (e.g. the server refused it) and go back to idle */
       abort: function () {
         clearInterval(clock); clock = null; waiting = null; endNow = null; running = false; phase = ''; SFX.stopWait();
-        nextBtn.classList.remove('on'); callup.classList.remove('on', 'done', 'urgent'); callup.innerHTML = ''; zone.classList.remove('calling');
+        nextBtn.classList.remove('on'); var o = stage.querySelector('.reveal'); if (o) o.remove();
       },
+      /* the winner's minute on the winner card is still running */
+      waitingWinner: function () { return phase === 'reveal' && !!endNow; },
       /* the BTC's second click (button, click on the stage, or Space): resolves the pause between the two rounds */
       next: go,
-      /* "Kết thúc ngay": end the call-up minute early and go straight to removing absent codes */
+      /* "Kết thúc ngay": end the winner's minute early, so the BTC can mark the winner absent and draw again */
       endCall: function () { if (endNow) endNow(); },
       waiting: function () { return !!waiting; },
       /* round 1: every eligible code flickers on a 3D wall, then fades out until only the finalists stay lit.
-         Resolves once the finalists are lit; the call-up step follows. */
+         Then it HOLDS on the finalists until the BTC clicks. */
       qualify: function (codes, finalists, ms) {
         running = true; phase = 'qualify'; SFX.unlock(); ms = Y.reduce ? 1200 : (ms || 6000);
         var n = codes.length, cols = Math.max(6, Math.ceil(Math.sqrt(n * 1.6))), rows = Math.ceil(n / cols);
@@ -194,73 +195,17 @@
             cells.forEach(function (c) { if (fin[c.dataset.c]) c.classList.add('fin'); });
             SFX.finalists();
             hint.innerHTML = 'Những mã số cuối cùng đã lộ diện!';
-            setTimeout(resolve, Y.reduce ? 200 : 1600);
+            setTimeout(function () {
+              hint.innerHTML = 'Những mã số cuối cùng đã lộ diện! <b>Bấm để vào đường đua</b>';
+              nextBtn.textContent = 'Vào đường đua'; nextBtn.disabled = false; nextBtn.classList.add('on');
+              waiting = resolve;   // hold here until the BTC clicks
+            }, Y.reduce ? 200 : 1200);
           })(t0);
-        });
-      },
-      /* Call-up: the finalists (code + name) come up on stage within `sec` seconds. When the clock runs out the BTC
-         clicks the codes that did not show up (click again to undo), then starts the race. "Kết thúc ngay" ends the
-         minute early. Resolves with { out: removed codes, early: ended before the minute was up }. */
-      callUp: function (list, sec) {
-        running = true; phase = 'callup'; sec = Math.max(1, Math.round(sec || 60));
-        var out = {}, end = Date.now() + sec * 1000;
-        title('Mời lên sân khấu', 'Các mã số lên sân khấu trong 1 phút');
-        zone.classList.remove('finals'); zone.classList.add('qualifying', 'calling');
-        callup.innerHTML = '<div class="cu-side"><div class="cu-clock"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="tr"/><circle cx="60" cy="60" r="52" class="fg" data-k="arc"/></svg><b data-k="left">' + sec + '</b><span>giây</span></div>' +
-          '<button type="button" class="cu-skip" data-k="skip">Kết thúc ngay</button></div>' +
-          '<div class="cu-grid" style="--n:' + list.length + '">' + list.map(function (f, i) {
-            return '<button type="button" class="cu-card" disabled data-code="' + esc(f.code) + '" style="--c:' + Y.PALETTE[i % Y.PALETTE.length] + '"><b>' + esc(f.code) + '</b><span>' + esc(f.name || '') + '</span><em>Đã loại</em></button>';
-          }).join('') + '</div>';
-        callup.classList.add('on');
-        hint.innerHTML = 'Mời các mã số trên lên sân khấu!';
-        SFX.unlock(); SFX.startWait();
-        var cards = Array.prototype.slice.call(callup.querySelectorAll('.cu-card'));
-        var arc = callup.querySelector('[data-k=arc]'), left = callup.querySelector('[data-k=left]');
-        var C = 2 * Math.PI * 52; arc.style.strokeDasharray = C;
-        function count() { return cards.filter(function (c) { return !out[c.dataset.code]; }).length; }
-        function label() {
-          var n = count();
-          nextBtn.textContent = n ? 'Chạy đua với ' + n + ' mã' : 'Cần ít nhất 1 mã để chạy';
-          nextBtn.disabled = !n;
-        }
-        return new Promise(function (resolve) {
-          var lastSec = sec, early = false;
-          endNow = function () { if (!clock) return; early = Date.now() < end; end = Date.now(); tick(); };
-          callup.querySelector('[data-k=skip]').addEventListener('click', function (e) { e.stopPropagation(); if (endNow) endNow(); });
-          function tick() {
-            var ms = Math.max(0, end - Date.now()), s = Math.ceil(ms / 1000);
-            left.textContent = s;
-            arc.style.strokeDashoffset = (C * (1 - ms / (sec * 1000))).toFixed(1);
-            callup.classList.toggle('urgent', s <= 10);
-            if (s < lastSec) { lastSec = s; if (s <= 10) SFX.setUrgent(true); }
-            if (ms > 0) return;
-            clearInterval(clock); clock = null; endNow = null;
-            SFX.stopWait(); SFX.whoosh();
-            callup.classList.add('done'); left.textContent = '0'; arc.style.strokeDashoffset = C.toFixed(1);
-            title(early ? 'Đã kết thúc' : 'Hết giờ', 'Bấm vào mã không có mặt để loại');
-            hint.innerHTML = (early ? 'Đã kết thúc thời gian chờ. ' : 'Hết 1 phút. ') + '<b>Bấm vào mã vắng mặt để loại</b>, xong bấm chạy đua.';
-            cards.forEach(function (c) {
-              c.disabled = false;
-              c.addEventListener('click', function (e) {
-                e.stopPropagation();
-                var k = c.dataset.code; out[k] = !out[k]; c.classList.toggle('out', !!out[k]); label();
-              });
-            });
-            label(); nextBtn.classList.add('on');
-            var ready = function () {
-              if (!count()) { waiting = ready; return; }   // keep waiting: nobody left to race
-              nextBtn.classList.remove('on'); nextBtn.disabled = false; nextBtn.textContent = 'Vào đường đua';
-              resolve({ out: Object.keys(out).filter(function (k) { return out[k]; }), early: early });
-            };
-            waiting = ready;
-          }
-          clock = setInterval(tick, 200); tick();
         });
       },
       /* round 2: countdown, then the race. The winner was decided by the server; the race only shows it. */
       run: function (field, winnerCode, ms) {
         running = true; phase = 'race'; SFX.unlock(); lanes(field);
-        callup.classList.remove('on', 'done', 'urgent'); zone.classList.remove('calling'); setTimeout(function () { callup.innerHTML = ''; }, 400);
         ms = Y.reduce ? 2000 : (ms || 20000);
         title('Vòng 2 · Chung kết', 'Mở lối đón lộc');
         hint.innerHTML = 'Ai sẽ chạm biểu tượng IPS đầu tiên?';
@@ -317,16 +262,48 @@
           }, CD);
         });
       },
-      reveal: function (w, t, actions) {
+      /* Winner card. With `actions` (the dashboard) the winner has `sec` seconds (1 minute) to come on stage, with waiting
+         music: "Trao giải" any time; "Vắng mặt, quay lại" once the minute is over ("Kết thúc ngay" ends it early).
+         Resolves 'ok' or 'absent'. */
+      reveal: function (w, t, actions, sec) {
         var o = document.createElement('div'); o.className = 'reveal';
-        o.innerHTML = '<div class="rv-card"><div class="t">' + esc(t.name) + ' thuộc về mã số</div><div class="n">' + esc(w.code) + '</div>' +
-          '<div class="p">' + esc(w.name) + '</div><div class="d">' + (w.title ? esc(w.title) + ' · ' : '') + esc(Y.unitOf(w)) + '</div>' +
+        sec = Math.max(1, Math.round(sec || 60));
+        o.innerHTML = '<div class="rv-card' + (actions ? ' wait' : '') + '"><div class="t">' + esc(t.name) + ' thuộc về mã số</div><div class="n">' + esc(w.code) + '</div>' +
+          '<div class="p">' + esc(w.name) + '</div><div class="d">' + esc(Y.unitOf(w)) + '</div>' +
           '<div class="pr"><div class="pc">' + Y.prizePic(t) + '</div>' + esc(t.item) + '</div>' +
-          (actions ? '<div class="acts"><button type="button" data-a="ok">Trao giải</button><button type="button" class="ghost" data-a="absent">Vắng mặt, bốc lại</button></div>' : '') + '</div>';
+          (actions ? '<div class="rv-wait"><div class="cu-clock"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="tr"/><circle cx="60" cy="60" r="52" class="fg" data-k="arc"/></svg><b data-k="left">' + sec + '</b><span>giây</span></div>' +
+            '<div class="rv-call"><b>Mời mã số ' + esc(w.code) + ' lên sân khấu nhận giải</b><span data-k="msg">Quá 1 phút không lên, giải sẽ được quay lại.</span></div></div>' +
+            '<div class="acts"><button type="button" data-a="ok">Trao giải</button><button type="button" class="ghost" data-a="skip">Kết thúc ngay</button><button type="button" class="ghost" data-a="absent" disabled>Vắng mặt, quay lại</button></div>' : '') + '</div>';
         stage.appendChild(o); Y.confetti(o, 90); SFX.applause();
+        if (!actions) return new Promise(function (resolve) { setTimeout(function () { o.remove(); resolve('ok'); }, 8000); });
+        running = true; phase = 'reveal';
+        var card = o.querySelector('.rv-card'), arc = o.querySelector('[data-k=arc]'), left = o.querySelector('[data-k=left]');
+        var C = 2 * Math.PI * 52, end = Date.now() + sec * 1000, musicT = setTimeout(function () { SFX.startWait(); }, Y.reduce ? 0 : 2200);
+        arc.style.strokeDasharray = C;
         return new Promise(function (resolve) {
-          o.addEventListener('click', function (e) { var a = e.target.closest('button'); if (!a) return; e.stopPropagation(); o.remove(); resolve(a.dataset.a); });
-          if (!actions) setTimeout(function () { o.remove(); resolve('ok'); }, 8000);
+          function finish(a) {
+            clearInterval(clock); clock = null; endNow = null; clearTimeout(musicT); SFX.stopWait();
+            running = false; phase = ''; o.remove(); resolve(a);
+          }
+          function tick() {
+            var ms = Math.max(0, end - Date.now()), s = Math.ceil(ms / 1000);
+            left.textContent = s;
+            arc.style.strokeDashoffset = (C * (1 - ms / (sec * 1000))).toFixed(1);
+            card.classList.toggle('urgent', s <= 10);
+            if (s <= 10) SFX.setUrgent(true);
+            if (ms > 0) return;
+            clearInterval(clock); clock = null; endNow = null; clearTimeout(musicT); SFX.stopWait();
+            card.classList.add('done');
+            o.querySelector('[data-a=absent]').disabled = false;
+            o.querySelector('[data-k=msg]').textContent = 'Hết thời gian chờ. Người trúng chưa lên sân khấu? Bấm "Vắng mặt, quay lại".';
+          }
+          endNow = function () { end = Date.now(); tick(); };
+          o.addEventListener('click', function (e) {
+            var a = e.target.closest('button'); if (!a || a.disabled) return; e.stopPropagation();
+            if (a.dataset.a === 'skip') { if (endNow) endNow(); return; }
+            finish(a.dataset.a);
+          });
+          clock = setInterval(tick, 200); tick();
         });
       }
     };

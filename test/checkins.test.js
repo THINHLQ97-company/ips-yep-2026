@@ -85,7 +85,7 @@ test('isolated HTTP validation, sample generation and legacy retention', { timeo
   const password = randomBytes(24).toString('hex');
   const legacy = { id: 'legacy', token: 'legacy-token', code: '999', name: 'Legacy Sakura', type: 'Sakura', dept: '', visits: [1], createdAt: 1 };
   fs.writeFileSync(path.join(dir, 'db.json'), JSON.stringify({ attendees: [legacy] }));
-  const env = { ...process.env, PORT: '0', DATA_DIR: dir, ADMIN_PASSWORD: password, CALL_UP_SECONDS: '1' };
+  const env = { ...process.env, PORT: '0', DATA_DIR: dir, ADMIN_PASSWORD: password };
   // Explicit empties also prevent .env from restoring any database settings.
   for (const key of ['DATABASE_URL', 'POSTGRES_URL', 'POSTGRESQL_URL', 'PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) env[key] = '';
   const child = spawn(process.execPath, ['-e', "const fs=require('fs');const exists=fs.existsSync;fs.existsSync=f=>String(f).endsWith('/.env')?false:exists(f);const s=require('./server/server');s.server.on('listening',()=>console.log('TEST_PORT='+s.server.address().port));s.start();"], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -137,28 +137,25 @@ test('isolated HTTP validation, sample generation and legacy retention', { timeo
   st = await (await fetch(url + '/api/status')).json();
   assert.equal(st.themeOpen, true); assert.equal(st.theme, 'The Other Way');
 
-  // lucky draw: 8 finalists -> wait the call-up time -> 2 absent codes leave, the race runs with 6
+  // lucky draw: the server picks the winner + 7 codes; the winner card starts the minute ('called'),
+  // a winner who does not come on stage is recorded absent and leaves the pool; the prize is drawn again
   const draw = await (await post('/admin/api/draw', { tier: 'g5' }, cookie)).json();
   assert.equal(draw.field.length, 8);
-  const tooSoon = await post('/admin/api/draw/run', { id: draw.draw.id, out: [] }, cookie);
-  assert.equal(tooSoon.status, 409);
-  await new Promise(r => setTimeout(r, 1100));
-  const absent = draw.field.slice(0, 2).map(f => f.code);
-  const all = await post('/admin/api/draw/run', { id: draw.draw.id, out: draw.field.map(f => f.code) }, cookie);
-  assert.equal(all.status, 409);   // nobody left: the draw stays open
-  const run = await (await post('/admin/api/draw/run', { id: draw.draw.id, out: absent }, cookie)).json();
-  assert.equal(run.field.length, 6);
-  assert.deepEqual(run.absent, absent);
-  assert.ok(run.field.includes(run.winner.code) && !absent.includes(run.winner.code));
-  assert.equal((await post('/admin/api/draw/run', { id: draw.draw.id, out: [] }, cookie)).status, 409);   // used up
+  assert.ok(draw.field.includes(draw.winner.code));
+  assert.equal(draw.waitMs, 60000);
+  let pub = await (await fetch(url + '/api/status')).json();
+  assert.ok(!pub.winners.some(w => w.id === draw.winner.id));   // hidden until the winner card is shown
+  assert.equal((await post('/admin/api/winner', { id: draw.winner.id, status: 'called' }, cookie)).status, 200);
+  pub = await (await fetch(url + '/api/status')).json();
+  assert.equal(pub.winners.find(w => w.id === draw.winner.id).status, 'won');   // the winner's phone can show it now
+  assert.equal((await post('/admin/api/winner', { id: draw.winner.id, status: 'absent' }, cookie)).status, 200);
   const after = await (await fetch(url + '/admin/api/data', { headers: { Cookie: cookie } })).json();
-  const noShow = after.winners.filter(w => w.noShow);
-  assert.deepEqual(noShow.map(w => w.code).sort(), absent.slice().sort());
-  assert.ok(noShow.every(w => w.status === 'absent'));
-  const again = await (await post('/admin/api/draw', { tier: 'g5' }, cookie)).json();
-  assert.ok(again.field.every(f => !absent.includes(f.code) && f.code !== run.winner.code));   // they left the pool
-  // "Kết thúc ngay": the BTC ends the minute early, the race runs straight away
-  const early = await post('/admin/api/draw/run', { id: again.draw.id, out: [], early: true }, cookie);
-  assert.equal(early.status, 200);
-  assert.equal((await early.json()).field.length, 8);
+  const gone = after.winners.find(w => w.id === draw.winner.id);
+  assert.equal(gone.status, 'absent'); assert.equal(gone.noShow, true);
+  for (let i = 0; i < 5; i++) {
+    const again = await (await post('/admin/api/draw', { tier: 'g5' }, cookie)).json();
+    assert.ok(!again.field.includes(draw.winner.code));   // an absent winner left the pool
+    assert.equal((await post('/admin/api/winner', { id: again.winner.id, status: 'won' }, cookie)).status, 200);
+  }
+  assert.equal((await post('/admin/api/draw', { tier: 'g5' }, cookie)).status, 409);   // all 5 prizes given
 });

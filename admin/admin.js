@@ -132,7 +132,7 @@
         '<td>' + esc(Y.unitOf(a) || '—') + '</td>' +
         '<td>' + esc(Y.fmtT(a.createdAt)) + '<span class="s">' + (a.source === 'btc' ? 'BTC check-in hộ' : 'Tự check-in') + ' · mở ' + a.visits + ' lần</span></td>' +
         '<td>' + (p ? '<span class="pill p-ok">' + esc(p.name) + '</span>' : '<span class="pill p-dim">Chưa</span>') + '</td>' +
-        '<td>' + (wonBy[a.id] ? (wonBy[a.id].status === 'won' ? '<span class="pill p-warn">' + esc(wonBy[a.id].tierName) + '</span>' : '<span class="pill p-dim">' + (wonBy[a.id].noShow ? 'Không lên sân khấu' : 'Vắng khi bốc') + '</span>') : '') + '</td>' +
+        '<td>' + (wonBy[a.id] ? (wonBy[a.id].status === 'won' ? '<span class="pill p-warn">' + esc(wonBy[a.id].tierName) + '</span>' : '<span class="pill p-dim">' + 'Vắng khi nhận giải' + '</span>') : '') + '</td>' +
         '<td><button class="x" data-del="' + esc(a.id) + '">Xoá</button></td></tr>';
     }).join('') : '<tr><td colspan="8" class="empty">Không có dữ liệu.</td></tr>';
     $$('#tbl [data-del]').forEach(function (b) {
@@ -271,7 +271,7 @@
     var out = {}; D.winners.forEach(function (w) { out[w.attendeeId] = 1; });
     var pool = D.attendees.filter(function (a) { return !out[a.id]; });
     if (full || !$('#stageBox')) {
-      m.innerHTML = head('Mở lối đón lộc', 'Bốc tối đa 8 mã vào đường đua. Các mã có 1 phút để lên sân khấu (bấm "Kết thúc ngay" nếu đã đủ người); hết giờ, bấm vào mã vắng mặt để loại rồi bấm chạy đua. Người thắng được máy chủ chọn ngẫu nhiên trong các mã còn lại, đường đua chỉ là phần trình diễn.', '<label class="f" style="flex-direction:row;display:flex;align-items:center;gap:8px;margin-right:6px">Thời gian đua<input class="i" id="raceSec" type="number" min="5" max="120" style="width:80px" value="' + esc(D.settings.raceSeconds || 20) + '">giây</label><button class="btn" id="fsBtn">Toàn màn hình (F)</button><button class="btn primary" id="goBtn">Bốc mã vào đường đua (Space)</button>') +
+      m.innerHTML = head('Mở lối đón lộc', 'Máy chủ chọn ngẫu nhiên người trúng và 7 mã khác vào đường đua; đường đua chỉ là phần trình diễn. Công bố xong, người trúng có 1 phút lên sân khấu nhận giải: lên thì bấm "Trao giải"; quá 1 phút thì bấm "Vắng mặt, quay lại" và giải được quay lại ngay.', '<label class="f" style="flex-direction:row;display:flex;align-items:center;gap:8px;margin-right:6px">Thời gian đua<input class="i" id="raceSec" type="number" min="5" max="120" style="width:80px" value="' + esc(D.settings.raceSeconds || 20) + '">giây</label><button class="btn" id="fsBtn">Toàn màn hình (F)</button><button class="btn primary" id="goBtn">Bốc mã vào đường đua (Space)</button>') +
         '<div class="draw-ctl" id="tiers"></div><div class="draw-grid"><div><div class="stage-box stage-wrap" id="stageBox"><div class="stage" id="stage"></div></div><p class="hint" id="poolInfo" style="margin-top:8px"></p></div>' +
         '<div class="panel wl" id="wl"></div></div>';
       var stage = $('#stage');
@@ -289,51 +289,43 @@
     $('#poolInfo [data-pool]').addEventListener('click', function (e) { e.preventDefault(); go('pool'); });
     $('#wl').innerHTML = '<h2>Danh sách trúng thưởng</h2>' + T.map(function (x) {
       var ws = D.winners.filter(function (w) { return w.tier === x.id; }).sort(function (a, b) { return a.at - b.at; });
-      return '<h3 style="--c:' + esc(x.color) + '">' + esc(x.name) + ' · ' + esc(x.item) + '</h3><ol>' + (ws.length ? ws.map(function (w) { return '<li class="' + (w.status === 'absent' ? 'absent' : '') + '"><b>' + esc(w.code) + '</b><span>' + esc(w.name) + ' · ' + esc(w.dept) + (w.status === 'absent' ? (w.noShow ? ' (không lên sân khấu)' : ' (vắng)') : '') + '</span></li>'; }).join('') : '<li><span class="hint">Chưa có</span></li>') + '</ol>';
+      return '<h3 style="--c:' + esc(x.color) + '">' + esc(x.name) + ' · ' + esc(x.item) + '</h3><ol>' + (ws.length ? ws.map(function (w) { return '<li class="' + (w.status === 'absent' ? 'absent' : '') + '"><b>' + esc(w.code) + '</b><span>' + esc(w.name) + ' · ' + esc(w.dept) + (w.status === 'absent' ? ' (vắng, quá 1 phút)' : '') + '</span></li>'; }).join('') : '<li><span class="hint">Chưa có</span></li>') + '</ol>';
     }).join('');
   }
   function sample(a, n) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a.slice(0, n); }
-  /* The go button follows the draw: pick the codes -> 1 minute on stage -> remove the absent codes -> race */
+  /* The go button follows the draw: pick the codes -> race -> winner card with 1 minute to come on stage */
   var goTimer = null;
   function syncGo(t, left, poolSize) {
     var b = $('#goBtn'); if (!b || !race) return;
-    if (race.waiting()) { var n = $$('#stage .cu-card').length - $$('#stage .cu-card.out').length; b.textContent = n ? 'Chạy đua với ' + n + ' mã (Space)' : 'Cần ít nhất 1 mã'; b.disabled = !n; return; }
-    if (race.phase() === 'callup') { b.textContent = 'Kết thúc 1 phút ngay (Space)'; b.disabled = false; return; }
+    if (race.waiting()) { b.textContent = 'Vào đường đua (Space)'; b.disabled = false; return; }
+    if (race.phase() === 'reveal') { var on = race.waitingWinner(); b.textContent = on ? 'Kết thúc 1 phút ngay (Space)' : 'Chờ xác nhận trao giải'; b.disabled = !on; return; }
     if (race.busy()) { b.textContent = 'Đang bốc thăm…'; b.disabled = true; return; }
     b.textContent = 'Bốc mã vào đường đua (Space)';
     if (t !== undefined) b.disabled = !t || left <= 0 || !poolSize;
   }
   function start() {
     if (!race) return;
-    if (race.waiting()) { race.next(); syncGo(); return; }   // after the minute: race with the codes still on stage
-    if (race.phase() === 'callup') { race.endCall(); syncGo(); return; }   // "Kết thúc ngay": end the minute early
+    if (race.waiting()) { race.next(); syncGo(); return; }                    // 2nd click: into the race
+    if (race.phase() === 'reveal') { race.endCall(); syncGo(); return; }      // "Kết thúc ngay": end the winner's minute early
     if (race.busy() || $('#goBtn').disabled) return;
     YEPSfx && YEPSfx.unlock();
-    var ms = Math.max(5, Math.min(120, +D.settings.raceSeconds || 20)) * 1000, drawId = '';
+    var ms = Math.max(5, Math.min(120, +D.settings.raceSeconds || 20)) * 1000, again = false, tier = '';
     api('/admin/api/draw', { body: { tier: drawTier } }).then(function (r) {
-      drawId = r.draw.id;
-      clearInterval(goTimer); goTimer = setInterval(syncGo, 250);
-      var codes = r.field.map(function (f) { return f.code; });
-      return race.qualify(r.wall || codes, codes)                                   // the finalists light up on the wall
-        .then(function () { return race.callUp(r.field, (r.draw.callUpMs || 60000) / 1000); })   // 1 minute to come on stage
-        .then(function (c) { return api('/admin/api/draw/run', { body: { id: drawId, out: c.out, early: c.early } }); })
-        .then(function (x) {
-          drawId = '';
-          if (x.absent.length) toast('Đã loại ' + x.absent.join(', ') + ' vì không lên sân khấu');
-          return race.run(x.field, x.winner.code, ms)
-            .then(function () { return race.reveal(x.winner, x.tier, true); })
-            .then(function (a) {
-              // record the result; this is also the moment phones and screens are allowed to show it
-              return api('/admin/api/winner', { body: { id: x.winner.id, status: a === 'absent' ? 'absent' : 'won' } }).then(function () {
-                toast(a === 'absent' ? 'Đã ghi vắng mặt. Bấm bốc mã để bốc lại.' : 'Đã ghi nhận: ' + x.winner.code + ' · ' + x.winner.name + ' trúng ' + x.tier.name);
-              });
-            });
+      clearInterval(goTimer); goTimer = setInterval(syncGo, 250); tier = r.tier.name;
+      return race.qualify(r.wall || r.field, r.field)                       // 1st click: round 1, holds on the finalists
+        .then(function () { return race.run(r.field, r.winner.code, ms); })  // waits for the 2nd click, then races
+        // the winner's phone shows the prize now, and the minute to come on stage starts
+        .then(function () { return api('/admin/api/winner', { body: { id: r.winner.id, status: 'called' } }).catch(function () {}); })
+        .then(function () { return race.reveal(r.winner, r.tier, true, (r.waitMs || 60000) / 1000); })
+        .then(function (a) {
+          return api('/admin/api/winner', { body: { id: r.winner.id, status: a === 'absent' ? 'absent' : 'won' } }).then(function () {
+            again = a === 'absent';
+            toast(again ? r.winner.code + ' không lên sân khấu sau 1 phút. Quay lại ' + r.tier.name + '…' : 'Đã trao giải: ' + r.winner.code + ' · ' + r.winner.name + ' · ' + r.tier.name);
+          });
         });
-    }).catch(function (er) {
-      if (race) race.abort();
-      if (drawId) api('/admin/api/draw/cancel', { body: {} }).catch(function () {});
-      fail(er);
-    }).then(function () { clearInterval(goTimer); load(); });
+    }).catch(function (er) { if (race) race.abort(); fail(er); })
+      .then(function () { clearInterval(goTimer); return load(); })
+      .then(function () { if (again && tab === 'draw') setTimeout(start, 900); });   // absent winner: draw the same prize again
   }
   function fullscreen() { var el = $('#stageBox'); if (!el) return; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(function () {}); else if (document.exitFullscreen) document.exitFullscreen().catch(function () {}); }
   document.addEventListener('keydown', function (e) {
@@ -342,13 +334,13 @@
     if (e.key === 'f' || e.key === 'F') fullscreen();
   });
 
-  /* Who is still in the draw, and who left it and why: prize won, absent when called on stage (1 minute), absent at the prize. */
+  /* Who is still in the draw, and who left it and why: prize won, or drawn but did not come on stage within the minute. */
   var poolF = 'in', poolQ = '';
-  var POOL_ST = [['in', 'Còn trong vòng quay', 'p-ok'], ['won', 'Đã trúng thưởng', 'p-warn'], ['noshow', 'Không lên sân khấu sau 1 phút', 'p-dim'], ['absent', 'Vắng mặt khi nhận giải', 'p-dim']];
+  var POOL_ST = [['in', 'Còn trong vòng quay', 'p-ok'], ['won', 'Đã trúng thưởng', 'p-warn'], ['absent', 'Trúng nhưng không lên sân khấu sau 1 phút', 'p-dim']];
   function poolRows() {
     var by = {}; D.winners.forEach(function (w) { if (!by[w.attendeeId] || w.at > by[w.attendeeId].at) by[w.attendeeId] = w; });
     return D.attendees.map(function (a) {
-      var w = by[a.id], st = !w ? 'in' : w.status === 'won' ? 'won' : w.noShow ? 'noshow' : 'absent';
+      var w = by[a.id], st = !w ? 'in' : w.status === 'won' ? 'won' : 'absent';
       return { a: a, w: w, st: st };
     });
   }
@@ -363,7 +355,7 @@
       $('#poolExp').addEventListener('click', function () { location.href = '/admin/api/export.csv'; });
     }
     $('#poolKpi').innerHTML = POOL_ST.map(function (s, i) {
-      return '<button type="button" class="kpi pool-kpi' + (poolF === s[0] ? ' on' : '') + '" data-pf="' + s[0] + '" style="--c:' + ['#0089cf', '#ffc928', '#8a93a6', '#ed1c24'][i] + '"><div class="l">' + s[1] + '</div><div class="v">' + n[s[0]] + '</div><div class="s">' + (poolF === s[0] ? 'Đang xem' : 'Bấm để xem') + '</div></button>';
+      return '<button type="button" class="kpi pool-kpi' + (poolF === s[0] ? ' on' : '') + '" data-pf="' + s[0] + '" style="--c:' + ['#0089cf', '#ffc928', '#ed1c24'][i] + '"><div class="l">' + s[1] + '</div><div class="v">' + n[s[0]] + '</div><div class="s">' + (poolF === s[0] ? 'Đang xem' : 'Bấm để xem') + '</div></button>';
     }).join('');
     $$('#poolKpi [data-pf]').forEach(function (b) { b.addEventListener('click', function () { poolF = b.dataset.pf; vPool(m, false); }); });
     var s = poolQ.toLowerCase().trim(), sd = s.replace(/\D/g, '');
@@ -390,9 +382,9 @@
     var won = W.filter(function (w) { return w.status === 'won'; }).length, total = T.reduce(function (s2, t) { return s2 + (+t.count || 0); }, 0);
     var out = {}; D.winners.forEach(function (w) { out[w.attendeeId] = 1; });
     var eligible = D.attendees.filter(function (a) { return !out[a.id]; }).length;
-    var stat = function (w) { return w.status === 'absent' ? '<span class="pill p-dim">' + (w.noShow ? 'Không lên sân khấu' : 'Vắng mặt') + '</span>' : (w.revealed ? '<span class="pill p-ok">Đã trao</span>' : '<span class="pill p-warn">Chờ công bố</span>'); };
+    var stat = function (w) { return w.status === 'absent' ? '<span class="pill p-dim">Vắng mặt (quá 1 phút)</span>' : (w.revealed ? '<span class="pill p-ok">Đã trao</span>' : '<span class="pill p-warn">Chờ công bố</span>'); };
     m.innerHTML = head('Người trúng giải', won + '/' + total + ' giải đã trao · ' + eligible + ' người còn trong danh sách bốc thăm', '<button class="btn" id="wExp">Xuất Excel (CSV)</button>' + (W.length ? '<button class="btn bad" data-undo-all>Huỷ toàn bộ kết quả</button>' : '')) +
-      '<div class="banner warn" style="background:var(--info-bg);color:var(--info)">Người đã có tên ở đây (kể cả khi vắng mặt hoặc bị loại vì không lên sân khấu) tự động bị loại khỏi mọi lượt bốc thăm sau. Bấm "Huỷ kết quả" để đưa họ trở lại.</div>' +
+      '<div class="banner warn" style="background:var(--info-bg);color:var(--info)">Người đã có tên ở đây (kể cả khi trúng nhưng không lên sân khấu sau 1 phút) tự động bị loại khỏi mọi lượt bốc thăm sau. Bấm "Huỷ kết quả" để đưa họ trở lại.</div>' +
       '<div class="kpis">' + T.map(function (t) { var n = D.winners.filter(function (w) { return w.tier === t.id && w.status === 'won'; }).length;
         var any = D.winners.some(function (w) { return w.tier === t.id; });
         return '<div class="kpi" style="--c:' + esc(t.color) + '"><div class="l">' + esc(t.name) + '</div><div class="v">' + n + '/' + esc(t.count) + '</div><div class="s">' + esc(t.item) + '</div>' +
