@@ -112,9 +112,16 @@ Tower height stays bounded even at very high vote counts.
 
 The race uses eight recolored CC0 Quaternius skinned human sprites with the
 library's authored run/idle clips, number bibs and upright perspective billboards.
-It adds no runtime renderer/CDN/dependency. Sprite frames, trail length, grid
-scrolling and track markers update with transforms; camera smoothing uses elapsed
-time rather than frame count. The existing qualifying, countdown,
+It adds no runtime renderer/CDN/dependency. Eight small Canvas2D billboards draw
+only the current authored frame; decoded sheets are reused from idle/qualification.
+Their feet project onto the perspective road while their bodies remain upright.
+The 3D road uses visibility during qualification (opacity would flatten upright
+children). Trails are capped at 600 world pixels; grid/markers use transforms,
+and camera smoothing uses elapsed time rather than frame count. Camera travel
+is capped by the trailing runner so nobody is pushed below the near edge; speed
+profiles blend continuously instead of jumping at segment boundaries. The prize
+podium holds its current pose during the race; its idle motion resumes afterward.
+The existing qualifying, countdown,
 award and server-selected winner flow stays in place; finished runners stop and
 reduced-motion uses the idle frame. Source/license and offline regeneration:
 [images/runners/SOURCE.md](images/runners/SOURCE.md).
@@ -131,7 +138,9 @@ YEP_PLAYWRIGHT_MODULE=/path/to/node_modules/playwright YEP_STAGE_SCREENSHOTS=/tm
 The browser regression serves static frontend fixtures on loopback, checks
 0/1/6/8 entries, supplied Vietnamese names, 80-character names/teams, zero/tied/
 varying/high votes, safe card bounds, escaped updates, eight bibs, unclipped
-sprite frames, idle/run/stop/reduced-motion and the supplied winner. It closes
+sprite frames, rendered head-to-feet geometry through the full qualification →
+countdown → running transition, prompt movement, abort, reduced motion and the
+supplied winner. It closes
 its browser and server; no separate app/backend stack is started. Without the
 Playwright variable, that browser test is explicitly skipped.
 
@@ -139,5 +148,10 @@ Local fixture evidence: [readable voting screen](docs/verification/vote-readable
 [eight human runners at the start](docs/verification/race-human-idle.webp), and
 [running animation](docs/verification/race-human-running.webp). These are browser
 captures of the actual screen/admin pages with intercepted fixture APIs, not a
-production/beta deployment. Headless frame timings vary in this shared workspace;
-60 FPS on the event's playback hardware has not been verified.
+production/beta deployment. Follow-up startup correction: [upright through countdown](docs/verification/race-startup-fixed.webp)
+and [running after the camera/renderer fix](docs/verification/race-running-fixed.webp).
+The actual dashboard was exercised with fresh browser contexts in normal and
+reduced-motion modes, including `called` → `won` and the 60-second call-up card.
+Headless frame timings vary in this shared workspace; controlled comparisons did
+not demonstrate a consistent frame-rate gain, so 60 FPS on event hardware remains
+unverified.

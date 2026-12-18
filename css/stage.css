@@ -80,14 +80,14 @@
    The road is a 3D plane (rotateX); the camera follows the leaders by sliding the plane towards the viewer. */
 .race-zone { position: absolute; inset: 0; z-index: 2; perspective: 1000px; perspective-origin: 56% 24%; overflow: hidden; --tilt: 66deg; }
 .road { position: absolute; left: 50%; bottom: -40px; width: 960px; margin-left: -380px; height: var(--len, 7000px); transform-origin: 50% 100%;
-  transform-style: preserve-3d; transform: rotateX(var(--tilt)); transition: opacity .7s;
+  transform-style: preserve-3d; transform: rotateX(var(--tilt));
   background:
     linear-gradient(90deg, rgba(63,184,255,.9) 0 6px, transparent 6px calc(100% - 6px), rgba(237,28,36,.9) calc(100% - 6px)),
     linear-gradient(180deg, rgba(24,73,169,.35), rgba(6,20,54,.88) 30%, rgba(6,20,54,.92)); }
-.road::before { content: ''; position: absolute; inset: -160px 0 0; background: repeating-linear-gradient(0deg, rgba(255,255,255,.07) 0 2px, transparent 2px 160px); transform: translate3d(0,var(--grid-scroll, 0px),0); pointer-events: none; }
+.road-grid { content: ''; position: absolute; inset: -160px 0 0; background: repeating-linear-gradient(0deg, rgba(255,255,255,.07) 0 2px, transparent 2px 160px); transform: translate3d(0,0,0); pointer-events: none; }
 .road::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 118px, rgba(255,255,255,.22) 118px 120px); pointer-events: none; }
 .lane { position: absolute; top: 0; bottom: 0; width: 120px; transform-style: preserve-3d; }
-.trail { position: absolute; left: 34px; right: 34px; top: 0; height: var(--len, 2600px); transform-origin: 50% 0; transform: scaleY(0); border-radius: 999px 999px 0 0; background: linear-gradient(180deg, var(--c), rgba(255,255,255,0)); box-shadow: 0 0 26px var(--c); opacity: .65; }
+.trail { position: absolute; left: 34px; right: 34px; top: 0; height: 600px; transform-origin: 50% 0; transform: scaleY(0); border-radius: 999px 999px 0 0; background: linear-gradient(180deg, var(--c), rgba(255,255,255,0)); box-shadow: 0 0 26px var(--c); opacity: .65; }
 .runner { position: absolute; left: 60px; top: 0; width: 0; height: 0; transform-style: preserve-3d; }
 .runner .stand { position: absolute; left: 0; bottom: 0; transform-origin: 50% 100%; transform: translateX(-50%) rotateX(calc(var(--tilt) * -1)); display: flex; flex-direction: column; align-items: center; }
 .runner .shadow { position: absolute; left: -44px; top: -14px; width: 88px; height: 28px; border-radius: 50%; background: rgba(0,0,0,.5); filter: blur(7px); }
@@ -98,8 +98,8 @@
 .gate { position: absolute; left: 50%; top: 0; width: 0; height: 0; transform-style: preserve-3d; }
 .gate .post { position: absolute; left: 0; bottom: 0; transform-origin: 50% 100%; transform: translateX(-50%) rotateX(calc(var(--tilt) * -1)); width: 280px; height: 430px; display: grid; place-items: center; }
 .gate .post::before { content: ''; position: absolute; inset: -80px; background: radial-gradient(closest-side, rgba(255,214,120,.6), rgba(63,184,255,.3) 55%, transparent 75%); filter: blur(10px); }
-.gate .post i { position: relative; width: 230px; height: 356px; background: url(../images/ips-mark.png) center / contain no-repeat; filter: drop-shadow(0 0 24px #fff) drop-shadow(0 0 60px rgba(63,184,255,.9)); animation: gateGlow 2.4s ease-in-out infinite alternate; }
-@keyframes gateGlow { to { filter: drop-shadow(0 0 34px #fff) drop-shadow(0 0 90px rgba(237,28,36,.85)); } }
+.gate .post i { position: relative; width: 230px; height: 356px; background: url(../images/ips-mark.png) center / contain no-repeat; filter: drop-shadow(0 0 16px rgba(255,255,255,.7)); animation: gateGlow 2.4s ease-in-out infinite alternate; }
+@keyframes gateGlow { from { opacity: .8; } to { opacity: 1; } }
 .race-hint { position: absolute; left: 0; right: 0; bottom: 22px; z-index: 6; text-align: center; font-family: Barlow, sans-serif; font-size: 22px; color: rgba(255,255,255,.88); text-shadow: 0 2px 10px rgba(0,0,0,.6); }
 .race-hint b { color: #ffc928; }
 /* live leaderboard during the race */
@@ -132,7 +132,12 @@
 .wall span.fin { opacity: 1; color: #061436; background: #ffc928; box-shadow: 0 0 30px #ffc928, 0 0 0 3px #fff; transform: translateZ(60px) scale(1.15); animation: finPulse .9s ease-in-out infinite alternate; }
 @keyframes finPulse { to { box-shadow: 0 0 46px #ffc928, 0 0 0 3px #fff; } }
 .race-zone.qualifying .wall-zone { opacity: 1; }
-.race-zone.qualifying .road { opacity: 0; }
+.race-zone.qualifying .road { visibility: hidden; }
+.race-zone.qualifying .road * { visibility: hidden !important; }
+.runners-overlay { z-index: 2; position: absolute; inset: 0; width: 1600px; height: 900px; pointer-events: none; }
+.runners-overlay canvas { position: absolute; left: 0; top: 0; width: 128px; height: 192px; transform-origin: 50% 100%; will-change: transform; }
+/* Lane nodes track race state; labelled canvases render the upright people. */
+.road .runner, .road .runner * { visibility: hidden !important; }
 .race-zone.finals .wall-zone { opacity: 0; transition: opacity .3s; }
 
 /* reveal card, flies in from depth */
@@ -217,20 +222,19 @@
 .vote-dense .vote-cards { gap: 10px; }
 /* Pre-rendered Quaternius skinned human, authored 36-frame run + idle frame. */
 .runner .stand { width: 128px; height: 192px; }
-.human { position: relative; width: 128px; height: 192px; overflow: hidden; }
-.sprite-sheet { position: absolute; inset: 0 auto 0 0; width: 4736px; height: 192px; background: var(--sprite) no-repeat; transform: translate3d(-4608px, 0, 0); }
+.human { position: relative; width: 128px; height: 192px; }
+.sprite-sheet { display: block; width: 128px; height: 192px; }
 .runner.bob .stand { animation: none; }
-.runner.bob .sprite-sheet { animation: human-run .875s steps(36) infinite; animation-delay: var(--phase); will-change: transform; }
-@keyframes human-run { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-4608px, 0, 0); } }
 .bib { position: absolute; left: 43px; top: 66px; width: 42px; min-height: 24px; box-sizing: border-box; padding: 3px 1px; border-radius: 3px; background: #fff; color: #07152e; border: 3px solid var(--c); text-align: center; font: 800 14px/1 Barlow,sans-serif; box-shadow: 0 1px 3px #0006; }
-.runner.bob .bib { animation: bib-stride .4375s ease-in-out infinite alternate; animation-delay: var(--phase); }
-@keyframes bib-stride { to { transform: translateY(-3px) rotate(-3deg); } }
-.runner.bob .shadow { animation: stride-shadow .4375s ease-in-out infinite alternate; animation-delay: var(--phase); }
-@keyframes stride-shadow { to { transform: scale(.82); opacity: .65; } }
 .runner.lead .bib { box-shadow: 0 0 0 2px #fff, 0 0 12px var(--c); }
-@media (prefers-reduced-motion: reduce) { .runner.bob .sprite-sheet, .runner.bob .bib, .runner.bob .shadow { animation: none; } }
+
 
 .tw3 .mark { height: 60px; bottom: calc(var(--h) + 10px); }
 .tw3 .beam { height: 180px; }
 .vote-dense .tw3 .mark { height: 40px; }
 
+
+/* A fixed translucent leaderboard avoids re-filtering the moving track every frame. */
+.leaders.st-glass { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(9,22,56,.92); }
+/* Keep the prize in its current pose while the camera and humans are moving. */
+.stage.race-running .iso { animation-play-state: paused; }

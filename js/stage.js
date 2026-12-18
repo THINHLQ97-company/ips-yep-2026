@@ -103,7 +103,7 @@
     stage.innerHTML =
       '<div class="st-title"><div class="eyebrow"><span class="logo-chip"><img src="/images/ips-logo-color.png" alt="IPS · Hơn cả dịch vụ"></span><span data-k="round">Quay số may mắn</span></div><h1 data-k="h1">Mở lối đón lộc</h1></div>' +
       '<div class="podium-zone" data-k="podium"></div>' +
-      '<div class="race-zone"><div class="road" data-k="road" style="--len:' + VIEW + 'px"></div><div class="wall-zone"><div class="wall" data-k="wall"></div></div></div>' +
+      '<div class="race-zone"><div class="road" data-k="road" style="--len:' + VIEW + 'px"></div><div class="wall-zone"><div class="wall" data-k="wall"></div></div></div><div class="runners-overlay"></div>' +
       '<div class="leaders st-glass" data-k="leaders"><h4>Đang dẫn đầu</h4><ol></ol></div>' +
       '<div class="race-hint" data-k="hint">Ai sẽ chạm biểu tượng IPS đầu tiên?</div>' +
       '<button type="button" class="next-step" data-k="next">Vào đường đua</button>' +
@@ -112,7 +112,57 @@
     var q = function (k) { return stage.querySelector('[data-k=' + k + ']'); };
     var road = q('road'), podium = q('podium'), hint = q('hint'), wall = q('wall'), zone = stage.querySelector('.race-zone');
     var leaders = q('leaders'), nextBtn = q('next'), cd = q('cd'), snd = q('snd');
-    var running = false, waiting = null, phase = '', clock = null, endNow = null, laneNodes = [], startLine, finishLine, finishGate;
+    var running = false, waiting = null, phase = '', clock = null, endNow = null, laneNodes = [], startLine, finishLine, finishGate, grid;
+    var sheets = [], sprites = [], raceFrame = 0, raceTimer = 0, generation = 0;
+    var motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var overlay = stage.querySelector('.runners-overlay'), spriteElapsed = 0;
+    // Decode once, during idle/qualification/countdown. Never postpone the start for a network request.
+    function prewarm() {
+      for (var i = 0; i < 8; i++) (function (index) {
+        if (sheets[index]) return;
+        var img = new Image(); sheets[index] = { image: img, ready: false };
+        img.src = '/images/runners/run-' + index + '.webp';
+        var loaded = img.decode ? img.decode() : new Promise(function (resolve, reject) { img.onload = resolve; img.onerror = reject; });
+        loaded.then(function () {
+          sheets[index].ready = true; paintSprites(spriteElapsed);
+          // Crop small reusable textures outside the race loop; avoid uploading the
+          // entire 4736px sheet into eight canvas contexts for every gait tick.
+          if (window.createImageBitmap) {
+            Promise.all(Array.from({ length: 37 }, function (_, f) { return createImageBitmap(img, f * 128, 0, 128, 192); }))
+              .then(function (frames) { sheets[index].frames = frames; }).catch(function () {});
+          }
+        }).catch(function () { /* Other runners and countdown remain usable. */ });
+      })(i);
+    }
+    function paintSprites(elapsed) {
+      spriteElapsed = elapsed;
+      sprites.forEach(function (s, i) {
+        var sheet = sheets[i % 8];
+        s.image.style.visibility = s.y < 0 || s.y > VIEW - 10 ? 'hidden' : '';
+        if (!sheet || !sheet.ready) return;
+        var active = s.runner.classList.contains('bob') && !motion.matches;
+        var frame = active ? Math.floor((elapsed / 875 + i / 8) * 36) % 36 : 36;
+        // Project the foot on the road, then draw an upright screen-space billboard.
+        // No opacity/overflow/preserve-3d grouping can flatten the person or its limbs.
+        var dy = s.y - VIEW, scale = 1000 / (1000 - dy * Math.sin(66 * Math.PI / 180));
+        var x = 896 + (900 - sprites.length * LANE / 2 + i * LANE + 60 - 896) * scale;
+        var y = 216 + (940 + dy * Math.cos(66 * Math.PI / 180) - 216) * scale;
+        s.image.style.transform = 'translate3d(' + (x - 64).toFixed(2) + 'px,' + (y - 192).toFixed(2) + 'px,0) scale(' + scale.toFixed(5) + ')';
+        if (s.frame === frame) return;
+        var pen = s.ctx;
+        pen.clearRect(0, 0, 128, 192);
+        pen.save(); pen.translate(64, 192);
+        pen.fillStyle = '#0006'; pen.beginPath(); pen.ellipse(0, -2, 36, 2, 0, 0, Math.PI * 2); pen.fill();
+        if (sheet.frames) pen.drawImage(sheet.frames[frame], -64, -192);
+        else pen.drawImage(sheet.image, frame * 128, 0, 128, 192, -64, -192, 128, 192);
+        pen.fillStyle = '#fff'; pen.fillRect(-21, -126, 42, 24);
+        pen.strokeStyle = Y.PALETTE[i % Y.PALETTE.length]; pen.lineWidth = 3; pen.strokeRect(-21, -126, 42, 24);
+        pen.fillStyle = '#07152e'; pen.font = '800 14px Barlow, sans-serif'; pen.textAlign = 'center'; pen.textBaseline = 'middle'; pen.fillText(s.code, 0, -114, 38);
+        pen.restore();
+        s.frame = frame;
+        s.canvas.dataset.frame = frame;
+      });
+    }
     function title(r, h) { q('round').textContent = r; q('h1').textContent = h; }
     function sndLabel() { snd.innerHTML = (SFX.enabled ? SPK_ON : SPK_OFF) + (SFX.enabled ? 'Âm thanh: bật' : 'Âm thanh: tắt'); snd.classList.toggle('off', !SFX.enabled); }
     snd.addEventListener('click', function (e) { e.stopPropagation(); SFX.toggle(); sndLabel(); });
@@ -121,33 +171,45 @@
     function go() { if (waiting) { var w = waiting; waiting = null; nextBtn.classList.remove('on'); w(); } }
 
     function lanes(codes) {
+      prewarm();
       var n = Math.max(codes.length, 1);
       road.style.width = (n * LANE) + 'px';
       road.style.marginLeft = (-(n * LANE) / 2 + 100) + 'px';
-      road.innerHTML = '<div class="start-line"></div><div class="finish"></div><div class="gate"><div class="post"><i></i></div></div>' + codes.map(function (c, i) {
+      road.innerHTML = '<div class="road-grid"></div><div class="start-line"></div><div class="finish"></div><div class="gate"><div class="post"><i></i></div></div>' + codes.map(function (c, i) {
         return '<div class="lane" style="left:' + (i * LANE) + 'px;--c:' + Y.PALETTE[i % Y.PALETTE.length] + '"><div class="trail"></div>' +
-          '<div class="runner" aria-label="Người chạy mã ' + esc(c) + '"><div class="shadow"></div><div class="stand"><div class="human" style="--sprite:url(/images/runners/run-' + (i % 8) + '.webp);--phase:-' + (i * 0.109).toFixed(3) + 's"><div class="sprite-sheet" aria-hidden="true"></div><span class="bib">' + esc(c) + '</span></div></div></div></div>';
+          '<div class="runner" aria-label="Người chạy mã ' + esc(c) + '"><div class="stand"><div class="human"><span class="sprite-sheet" aria-hidden="true"></span><span class="bib">' + esc(c) + '</span></div></div></div></div>';
       }).join('');
       laneNodes = Array.prototype.slice.call(road.querySelectorAll('.lane'));
+      overlay.innerHTML = '';
+      sprites = laneNodes.map(function (l, i) {
+        var image = document.createElement('canvas'); image.width = 128; image.height = 192;
+        image.setAttribute('role', 'img'); image.setAttribute('aria-label', 'Người chạy mã ' + codes[i]); overlay.appendChild(image);
+        return { image: image, ctx: image.getContext('2d'), canvas: l.querySelector('.sprite-sheet'), runner: l.querySelector('.runner'), code: codes[i], y: VIEW - START, frame: -1 };
+      });
       startLine = road.querySelector('.start-line'); finishLine = road.querySelector('.finish'); finishGate = road.querySelector('.gate');
+      grid = road.querySelector('.road-grid');
       place(0, codes.map(function () { return 0; }));
+      paintSprites(0);
     }
     /* Draw the road with the camera `cam` px down the track; d[i] = distance run by runner i.
        Plane-local y: 0 = far end, LEN = near edge. Anything that would pass the near edge is hidden. */
     function place(cam, d) {
+      // Transform-only smoothing must not chase the moving leader so hard that
+      // slower runners fall past the near edge of the track.
+      var last = d.length ? Math.min.apply(null, d) : 0;
+      cam = Math.min(cam, START + last - 120);
       var y = function (world) { return world + cam - (LEN - VIEW); };   // world y -> y on the drawn plane
       var startY = y(LEN - START);
-      road.style.setProperty('--grid-scroll', (cam % 160).toFixed(1) + 'px');
+      grid.style.transform = 'translate3d(0,' + (cam % 160).toFixed(1) + 'px,0)';
       var sl = startLine; sl.style.transform = 'translate3d(0,' + startY.toFixed(1) + 'px,0)'; sl.style.display = startY > VIEW ? 'none' : '';
       var fy = y(FINISH), fin = finishLine, gate = finishGate;
       fin.style.transform = 'translate3d(0,' + fy.toFixed(1) + 'px,0)'; fin.style.display = fy < -40 ? 'none' : '';
       gate.style.transform = 'translate3d(0,' + y(FINISH - 60).toFixed(1) + 'px,0)'; gate.style.display = fy < -40 ? 'none' : '';
       laneNodes.forEach(function (l, i) {
-        var ry = y(LEN - START - (d[i] || 0)), r = l.firstChild.nextSibling, tr = l.firstChild;
-        r.style.transform = 'translate3d(0,' + ry.toFixed(1) + 'px,0)';
-        r.style.visibility = ry > VIEW - 10 || ry < 0 ? 'hidden' : 'visible';
+        var ry = y(LEN - START - (d[i] || 0)), tr = l.firstChild;
+        sprites[i].y = ry;
         var bottom = Math.min(startY, VIEW), top = Math.max(0, ry);
-        tr.style.transform = 'translate3d(0,' + top.toFixed(1) + 'px,0) scaleY(' + (Math.max(0, bottom - top) / VIEW).toFixed(5) + ')';
+        tr.style.transform = 'translate3d(0,' + top.toFixed(1) + 'px,0) scaleY(' + (Math.max(0, Math.min(600, bottom - top)) / 600).toFixed(5) + ')';
       });
     }
     return {
@@ -155,7 +217,7 @@
       idle: function (codes) {
         if (running) return;
         zone.classList.remove('qualifying', 'finals', 'calling'); leaders.classList.remove('on'); nextBtn.classList.remove('on');
-        phase = '';
+        phase = ''; overlay.hidden = false;
         title('Quay số may mắn', 'Mở lối đón lộc');
         lanes(codes.length ? codes : ['???', '???', '???', '???', '???', '???']);
         hint.innerHTML = 'Ai sẽ chạm biểu tượng IPS đầu tiên?';
@@ -164,6 +226,9 @@
       phase: function () { return phase; },
       /* stop wherever the draw is (e.g. the server refused it) and go back to idle */
       abort: function () {
+        stage.classList.remove('race-running');
+        generation++; clearTimeout(raceTimer); cancelAnimationFrame(raceFrame);
+        sprites.forEach(function (s) { s.runner.classList.remove('bob'); }); paintSprites(0); SFX.stopDrums(); cd.innerHTML = '';
         clearInterval(clock); clock = null; waiting = null; endNow = null; running = false; phase = ''; SFX.stopWait();
         nextBtn.classList.remove('on'); var o = stage.querySelector('.reveal'); if (o) o.remove();
       },
@@ -177,6 +242,7 @@
       /* round 1: every eligible code flickers on a 3D wall, then fades out until only the finalists stay lit.
          Then it HOLDS on the finalists until the BTC clicks. */
       qualify: function (codes, finalists, ms) {
+        prewarm(); overlay.hidden = true;
         running = true; phase = 'qualify'; SFX.unlock(); ms = Y.reduce ? 1200 : (ms || 6000);
         var n = codes.length, cols = Math.max(6, Math.ceil(Math.sqrt(n * 1.6))), rows = Math.ceil(n / cols);
         var gap = cols > 16 ? 4 : 6, cw = Math.floor((1020 - (cols - 1) * gap) / cols), ch = Math.min(64, Math.floor((560 - (rows - 1) * gap) / rows)), fs = Math.max(10, Math.min(30, Math.floor(Math.min(cw * 0.36, ch * 0.5))));
@@ -218,6 +284,7 @@
       },
       /* round 2: countdown, then the race. The winner was decided by the server; the race only shows it. */
       run: function (field, winnerCode, ms) {
+        var token = ++generation; overlay.hidden = false;
         running = true; phase = 'race'; SFX.unlock(); lanes(field);
         ms = Y.reduce ? 2000 : (ms || 20000);
         title('Vòng 2 · Chung kết', 'Mở lối đón lộc');
@@ -227,28 +294,37 @@
         var L = Array.prototype.slice.call(road.querySelectorAll('.lane'));
         var runners = L.map(function (l) { return l.querySelector('.runner'); });
         var D = LEN - START - FINISH;
-        // piecewise speeds: lots of lead changes; the winner crosses at ms, everyone else a little later
+        // Integrate smoothly changing positive speeds, rather than snapping speed
+        // at each profile boundary. Total distance and server-chosen finish order stay fixed.
         var prof = function () {
           var m = 14, k = [], cum = [0], i;
-          for (i = 0; i < m; i++) k.push(0.45 + Math.random() * 1.1);
-          for (i = 0; i < m; i++) cum.push(cum[i] + k[i]);
-          return function (f) { if (f >= 1) return 1; var x = f * m, j = Math.floor(x), r = x - j; return (cum[j] + (cum[j + 1] - cum[j]) * r) / cum[m]; };
+          for (i = 0; i <= m; i++) k.push(0.45 + Math.random() * 1.1);
+          for (i = 0; i < m; i++) cum.push(cum[i] + (k[i] + k[i + 1]) / 2);
+          return function (f) {
+            if (f >= 1) return 1;
+            var x = Math.max(0, f) * m, j = Math.floor(x), r = x - j;
+            var segment = k[j] * r + (k[j + 1] - k[j]) * (r * r * r - r * r * r * r / 2);
+            return (cum[j] + segment) / cum[m];
+          };
         };
         var R = field.map(function (c) { return { T: c === winnerCode ? ms : ms * (1.02 + Math.random() * 0.12), p: prof(), code: c }; });
-        var ol = leaders.querySelector('ol'), lastBoard = 0, cam = 0;
+        var ol = leaders.querySelector('ol'), lastBoard = 0, boardKey = '', cam = 0;
         var CD = Y.reduce ? 0 : 2400;
         return new Promise(function (resolve) {
           // 3-2-1 countdown
           if (CD) {
             SFX.countdown();
-            ['3', '2', '1'].forEach(function (n, i) { setTimeout(function () { cd.innerHTML = '<span>' + n + '</span>'; }, i * 800); });
-            setTimeout(function () { cd.innerHTML = ''; }, CD);
+            ['3', '2', '1'].forEach(function (n, i) { setTimeout(function () { if (token === generation) cd.innerHTML = '<span>' + n + '</span>'; }, i * 800); });
+            setTimeout(function () { if (token === generation) cd.innerHTML = ''; }, CD);
           }
-          setTimeout(function () {
+          raceTimer = setTimeout(function () {
+            if (token !== generation) return;
+            stage.classList.add('race-running');
             runners.forEach(function (r) { r.classList.add('bob'); });
             SFX.startDrums();
             var t0 = performance.now(), crossed = false, lastFrame = t0;
             (function frame(now) {
+              if (token !== generation) return;
               var el = now - t0, best = 0, pos = [], dt = Math.max(0, now - lastFrame);
               lastFrame = now;
               var dist = [];
@@ -262,16 +338,23 @@
               var want = Math.max(0, Math.min(LEN - FINISH - 1100, best + START - 600));
               cam += (want - cam) * (1 - Math.exp(-dt / 180));
               place(cam, dist);
+              paintSprites(el);
               SFX.setTempo(el / ms);
               if (now - lastBoard > 160) {
                 lastBoard = now;
                 pos.sort(function (a, b) { return b.f - a.f || R[a.i].T - R[b.i].T; });
-                runners.forEach(function (r) { r.classList.remove('lead'); }); runners[pos[0].i].classList.add('lead');
-                ol.innerHTML = pos.slice(0, 3).map(function (p, k) { return '<li style="--c:' + Y.PALETTE[p.i % Y.PALETTE.length] + '"><i>' + (k + 1) + '</i><span>' + esc(R[p.i].code) + '</span></li>'; }).join('');
+                var key = pos.slice(0, 3).map(function (p) { return p.i; }).join(',');
+                if (key !== boardKey) {
+                  boardKey = key;
+                  runners.forEach(function (r) { r.classList.remove('lead'); }); runners[pos[0].i].classList.add('lead');
+                  ol.innerHTML = pos.slice(0, 3).map(function (p, k) { return '<li style="--c:' + Y.PALETTE[p.i % Y.PALETTE.length] + '"><i>' + (k + 1) + '</i><span>' + esc(R[p.i].code) + '</span></li>'; }).join('');
+                }
               }
               if (!crossed && el >= ms) { crossed = true; SFX.stopDrums(); SFX.fanfare(); hint.innerHTML = 'Về đích!'; }
-              if (el < ms + 1200) return requestAnimationFrame(frame);
+              if (el < ms + 1200) { raceFrame = requestAnimationFrame(frame); return; }
               runners.forEach(function (r) { r.classList.remove('bob'); });
+              paintSprites(0);
+              stage.classList.remove('race-running');
               running = false; phase = ''; resolve();
             })(t0);
           }, CD);
