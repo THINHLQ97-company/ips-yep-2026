@@ -32,13 +32,13 @@
   }
   function go(t) {
     if (!TABS.some(function (x) { return x[0] === t; })) t = 'overview';
-    if (race && race.busy()) return toast('Đang bốc thăm, đợi kết thúc nhé.');
+    if (drawRequestInFlight || pendingDraw || (drawAttempt && t !== 'draw') || (race && race.busy())) return toast('Đang bốc thăm, đợi kết thúc nhé.');
     tab = t; try { history.replaceState(null, '', '#' + t); } catch (e) { /* ignore */ }
     $$('.side .tab').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); });
-    dirty = {}; race = null;
+    dirty = {}; disposeDrawResources(); race = null;
     render(true);
   }
-  function load() { return api('/admin/api/data').then(function (d) { D = d; render(false); }).catch(fail); }
+  function load() { return api('/admin/api/data', { timeout: 20000 }).then(function (d) { D = d; render(false); }).catch(fail); }
 
   /* ───────── views ───────── */
   var dirty = {}, race = null;
@@ -186,7 +186,7 @@
         '<div class="table-wrap"><table><thead><tr><th>Mã</th><th>Họ và tên</th><th>Đơn vị · Khối/Phòng ban/Dự án</th><th>Bình chọn cho</th><th>Thời điểm</th></tr></thead><tbody id="vtbl"></tbody></table></div><p class="hint" id="vcnt" style="margin-top:8px"></p></div>');
       $('#vq').addEventListener('input', drawVoters); $('#vf').addEventListener('change', drawVoters);
       edP = JSON.parse(JSON.stringify(P)); drawPerf();
-      $('#padd').addEventListener('click', function () { if (edP.length >= 8) return; edP.push({ id: 'p' + Date.now().toString(36), name: 'Tiết mục ' + (edP.length + 1), team: '', color: Y.PALETTE[edP.length % 6] }); dirty.perf = 1; drawPerf(); });
+      $('#padd').addEventListener('click', function () { if (edP.length >= 50) return; edP.push({ id: 'p' + Date.now().toString(36), name: 'Tiết mục ' + (edP.length + 1), team: '', color: Y.PALETTE[edP.length % Y.PALETTE.length] }); dirty.perf = 1; drawPerf(); });
       $('#psave').addEventListener('click', function () { api('/admin/api/settings', { body: { performances: edP } }).then(function () { dirty.perf = 0; toast('Đã lưu tiết mục'); load(); }).catch(fail); });
     }
     var vf = $('#vf'), cur = vf.value;
@@ -212,6 +212,9 @@
     }).join('') : '<tr><td colspan="5" class="empty">Không có dữ liệu.</td></tr>';
   }
   function drawPerf() {
+    $('#padd').disabled = edP.length >= 50;
+    $('#padd').title = 'Tối đa 50 tiết mục';
+    $('#pmsg').textContent = edP.length + '/50 tiết mục · màn hình tự chuyển trang sau 15 giây';
     $('#ped').innerHTML = edP.map(function (p, i) {
       return '<div class="edr p" data-i="' + i + '" style="--c:' + esc(p.color) + '"><span class="no">' + (i + 1) + '</span><input class="i" data-f="name" value="' + esc(p.name) + '" placeholder="Tên tiết mục"><input class="i" data-f="team" value="' + esc(p.team) + '" placeholder="Nhóm / phòng ban biểu diễn">' +
         '<div class="sw">' + Y.PALETTE.slice(0, 6).map(function (c) { return '<button type="button" style="--c:' + c + '" data-c="' + c + '" class="' + (c === p.color ? 'on' : '') + '" aria-label="Màu"></button>'; }).join('') + '</div><button class="x" data-del>Xoá</button></div>';
@@ -262,7 +265,45 @@
   }
 
   /* draw: the 3D race inside the dashboard */
-  var drawTier = '';
+  var drawTier = '', drawEligible = false, drawRequestInFlight = false, pendingDraw = null;
+  var drawUnsubscribe = null, drawError = '', drawAttempt = null;
+  try {
+    var savedAttempt = JSON.parse(sessionStorage.getItem('yep.drawAttempt') || 'null');
+    if (savedAttempt && /^[a-f0-9]{32}$/.test(savedAttempt.requestId) && typeof savedAttempt.tier === 'string') drawAttempt = savedAttempt;
+  } catch (e) { /* Session storage is optional; the active page still retains the request key. */ }
+  function rememberDrawAttempt(value) {
+    drawAttempt = value;
+    try { if (value) sessionStorage.setItem('yep.drawAttempt', JSON.stringify(value)); else sessionStorage.removeItem('yep.drawAttempt'); } catch (e) {}
+  }
+  function disposeDrawResources() {
+    if (drawUnsubscribe) drawUnsubscribe();
+    drawUnsubscribe = null; clearInterval(goTimer);
+    if (race && race.dispose) race.dispose();
+  }
+  function resourcesReady(instance) { return !instance.resourceState || instance.resourceState().state === 'ready'; }
+  function drawLoading(instance, snapshot) {
+    if (race !== instance || tab !== 'draw' || !$('#drawLoad')) return;
+    var st = snapshot || (instance.resourceState ? instance.resourceState() : { state: 'ready', completed: 8, total: 8, progress: 100 });
+    var el = $('#drawLoad'); el.dataset.state = drawError ? 'error' : st.state;
+    $('#drawLoadText').textContent = drawError || (st.state === 'ready' ? '8/8 nhân vật đã sẵn sàng' : st.state === 'error' ? 'Không tải được nhân vật. Hãy tải lại để tiếp tục.' + (st.message ? ' ' + st.message : '') : 'Đang chuẩn bị nhân vật… ' + st.completed + '/' + st.total);
+    $('#drawProgress').value = st.state === 'ready' ? 100 : Math.max(0, Math.min(100, st.progress || 0));
+    $('#drawProgress').setAttribute('aria-valuetext', $('#drawLoadText').textContent);
+    $('#drawRetry').hidden = st.state !== 'error';
+    $('#drawRecover').hidden = (!pendingDraw && !drawAttempt) || drawRequestInFlight;
+    $('#drawRecover').textContent = pendingDraw ? 'Công bố kết quả đã bốc' : 'Lấy lại kết quả lượt bốc';
+    syncGo();
+  }
+  function prepareDraw(instance, retry) {
+    if (race !== instance || tab !== 'draw') return;
+    drawError = '';
+    Promise.resolve().then(function () { return instance.prepare ? instance.prepare(!!retry) : undefined; })
+      .then(function () { drawLoading(instance); })
+      .catch(function (e) {
+        if (race !== instance || tab !== 'draw') return;
+        drawError = 'Không tải được nhân vật. Bấm “Tải lại nhân vật” để thử lại.';
+        drawLoading(instance); $('#drawRetry').hidden = false;
+      });
+  }
   function vDraw(m, full) {
     var T = D.settings.prizes;
     var won = function (id) { return D.winners.filter(function (w) { return w.tier === id && w.status === 'won'; }).length; };
@@ -270,21 +311,32 @@
     var t = T.find(function (x) { return x.id === drawTier; }), left = t ? t.count - won(t.id) : 0;
     var out = {}; D.winners.forEach(function (w) { out[w.attendeeId] = 1; });
     var pool = D.attendees.filter(function (a) { return !out[a.id]; });
+    drawEligible = !!t && left > 0 && pool.length > 0;
     if (full || !$('#stageBox')) {
+      disposeDrawResources(); drawError = '';
       m.innerHTML = head('Mở lối đón lộc', 'Máy chủ chọn ngẫu nhiên người trúng và 7 mã khác vào đường đua; đường đua chỉ là phần trình diễn. Công bố xong, người trúng có 1 phút lên sân khấu nhận giải: lên thì bấm "Trao giải"; quá 1 phút thì bấm "Vắng mặt, quay lại" và giải được quay lại ngay.', '<label class="f" style="flex-direction:row;display:flex;align-items:center;gap:8px;margin-right:6px">Thời gian đua<input class="i" id="raceSec" type="number" min="5" max="120" style="width:80px" value="' + esc(D.settings.raceSeconds || 20) + '">giây</label><button class="btn" id="fsBtn">Toàn màn hình (F)</button><button class="btn primary" id="goBtn">Bốc mã vào đường đua (Space)</button>') +
-        '<div class="draw-ctl" id="tiers"></div><div class="draw-grid"><div><div class="stage-box stage-wrap" id="stageBox"><div class="stage" id="stage"></div></div><p class="hint" id="poolInfo" style="margin-top:8px"></p></div>' +
+        '<div class="draw-ctl" id="tiers"></div><div class="draw-grid"><div><div class="stage-box stage-wrap" id="stageBox"><div class="stage" id="stage"></div></div><div id="drawLoad" class="draw-loading"><div role="status" aria-live="polite" id="drawLoadText">Đang chuẩn bị nhân vật… 0/8</div><progress id="drawProgress" max="100" value="0" aria-label="Tiến độ chuẩn bị nhân vật"></progress><div><button class="btn" id="drawRetry" hidden>Tải lại nhân vật</button><button class="btn primary" id="drawRecover" hidden>Công bố kết quả đã bốc</button></div></div><p class="hint" id="poolInfo" style="margin-top:8px"></p></div>' +
         '<div class="panel wl" id="wl"></div></div>';
       var stage = $('#stage');
       YEPStage.fit($('#stageBox'), stage);
       race = YEPStage.race(stage);
+      var instance = race;
+      $('#drawRetry').addEventListener('click', function () { prepareDraw(instance, true); });
+      $('#drawRecover').addEventListener('click', function () {
+        if (race !== instance || drawRequestInFlight) return;
+        if (pendingDraw) finishDraw(instance, pendingDraw, true);
+        else if (drawAttempt) requestDraw(instance, true);
+      });
+      if (instance.onResources) drawUnsubscribe = instance.onResources(function (st) { drawLoading(instance, st); });
+      drawLoading(instance); prepareDraw(instance, false);
       $('#goBtn').addEventListener('click', start);
       $('#fsBtn').addEventListener('click', fullscreen);
       $('#raceSec').addEventListener('change', function () { api('/admin/api/settings', { body: { raceSeconds: this.value } }).then(function () { toast('Đã lưu thời gian đua: ' + $('#raceSec').value + ' giây'); load(); }).catch(fail); });
     }
-    if (!race.busy()) { race.setTier(t, left, D.settings); race.idle(sample(pool, 8).map(function (a) { return a.code; })); }
+    if (!drawRequestInFlight && !pendingDraw && !race.busy()) { race.setTier(t, left, D.settings); race.idle(sample(pool, 8).map(function (a) { return a.code; })); }
     $('#tiers').innerHTML = T.slice().reverse().map(function (x) { return '<button class="chip' + (x.id === drawTier ? ' on' : '') + (won(x.id) >= x.count ? ' done' : '') + '" data-t="' + esc(x.id) + '" style="--c:' + esc(x.color) + '"><i></i>' + esc(x.name) + ' · ' + won(x.id) + '/' + x.count + '</button>'; }).join('');
-    $$('#tiers .chip').forEach(function (b) { b.addEventListener('click', function () { if (race.busy()) return; drawTier = b.dataset.t; vDraw(m, false); }); });
-    syncGo(t, left, pool.length);
+    $$('#tiers .chip').forEach(function (b) { b.addEventListener('click', function () { if (drawRequestInFlight || pendingDraw || drawAttempt || race.busy()) return; drawTier = b.dataset.t; vDraw(m, false); }); });
+    syncGo();
     $('#poolInfo').innerHTML = pool.length + ' người còn trong vòng quay. <a href="#pool" data-pool>Xem danh sách quay số →</a>';
     $('#poolInfo [data-pool]').addEventListener('click', function (e) { e.preventDefault(); go('pool'); });
     $('#wl').innerHTML = '<h2>Danh sách trúng thưởng</h2>' + T.map(function (x) {
@@ -295,38 +347,79 @@
   function sample(a, n) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a.slice(0, n); }
   /* The go button follows the draw: pick the codes -> race -> winner card with 1 minute to come on stage */
   var goTimer = null;
-  function syncGo(t, left, poolSize) {
+  function syncGo() {
     var b = $('#goBtn'); if (!b || !race) return;
-    if (race.waiting()) { b.textContent = 'Vào đường đua (Space)'; b.disabled = false; return; }
     if (race.phase() === 'reveal') { var on = race.waitingWinner(); b.textContent = on ? 'Kết thúc 1 phút ngay (Space)' : 'Chờ xác nhận trao giải'; b.disabled = !on; return; }
-    if (race.busy()) { b.textContent = 'Đang bốc thăm…'; b.disabled = true; return; }
-    b.textContent = 'Bốc mã vào đường đua (Space)';
-    if (t !== undefined) b.disabled = !t || left <= 0 || !poolSize;
+    if (!resourcesReady(race) || drawError) { b.textContent = 'Đang chuẩn bị nhân vật…'; b.disabled = true; return; }
+    if (race.waiting()) { b.textContent = 'Vào đường đua (Space)'; b.disabled = false; return; }
+    if (drawRequestInFlight || pendingDraw || drawAttempt || race.busy()) { b.textContent = pendingDraw && !drawRequestInFlight ? 'Chờ công bố kết quả đã bốc' : 'Đang bốc thăm…'; b.disabled = true; return; }
+    b.textContent = 'Bốc mã vào đường đua (Space)'; b.disabled = !drawEligible;
+  }
+  function recordDrawAction(r, action) {
+    if (action !== 'absent' && action !== 'ok') return Promise.reject(new Error('Chưa xác nhận kết quả trao giải.'));
+    if (drawAttempt) rememberDrawAttempt(Object.assign({}, drawAttempt, { finalAction: action, winnerId: r.winner.id }));
+    return api('/admin/api/winner', { timeout: 20000, body: { id: r.winner.id, status: action === 'absent' ? 'absent' : 'won' } }).then(function () {
+      pendingDraw = null; rememberDrawAttempt(null);
+      toast(action === 'absent' ? r.winner.code + ' vắng mặt. Có thể bốc lại giải này.' : 'Đã trao giải: ' + r.winner.code + ' · ' + r.winner.name + ' · ' + r.tier.name);
+      return action;
+    });
+  }
+  function announceDraw(instance, r) {
+    if (drawAttempt && drawAttempt.winnerId === r.winner.id && drawAttempt.finalAction) return recordDrawAction(r, drawAttempt.finalAction);
+    return api('/admin/api/winner', { timeout: 20000, body: { id: r.winner.id, status: 'called' } })
+      .then(function () { return instance.reveal(r.winner, r.tier, true, (r.waitMs || 60000) / 1000); })
+      .then(function (action) { return recordDrawAction(r, action); });
+  }
+  function finishDraw(instance, r, recover) {
+    drawRequestInFlight = true; drawError = ''; drawLoading(instance);
+    clearInterval(goTimer); goTimer = setInterval(syncGo, 250);
+    var ms = Math.max(5, Math.min(120, +D.settings.raceSeconds || 20)) * 1000;
+    var redraw = false;
+    return Promise.resolve().then(function () {
+      if (recover) return;
+      return instance.qualify(r.wall || r.field, r.field).then(function () { return instance.run(r.field, r.winner.code, ms); });
+    }).then(function () { return announceDraw(instance, r); })
+      .then(function (action) { redraw = action === 'absent'; })
+      .catch(function (er) {
+        instance.abort();
+        drawError = 'Phần trình diễn bị gián đoạn. Kết quả đã được lưu. Bấm “Công bố kết quả đã bốc” để tiếp tục với đúng người trúng.';
+        fail(er);
+      }).finally(function () {
+        drawRequestInFlight = false; clearInterval(goTimer); drawLoading(instance);
+        return load();
+      }).then(function () {
+        if (redraw && tab === 'draw' && race === instance) setTimeout(function () { if (tab === 'draw' && race === instance) start(); }, 900);
+      });
   }
   function start() {
-    if (!race) return;
-    if (race.waiting()) { race.next(); syncGo(); return; }                    // 2nd click: into the race
-    if (race.phase() === 'reveal') { race.endCall(); syncGo(); return; }      // "Kết thúc ngay": end the winner's minute early
-    if (race.busy() || $('#goBtn').disabled) return;
-    YEPSfx && YEPSfx.unlock();
-    var ms = Math.max(5, Math.min(120, +D.settings.raceSeconds || 20)) * 1000, again = false, tier = '';
-    api('/admin/api/draw', { body: { tier: drawTier } }).then(function (r) {
-      clearInterval(goTimer); goTimer = setInterval(syncGo, 250); tier = r.tier.name;
-      return race.qualify(r.wall || r.field, r.field)                       // 1st click: round 1, holds on the finalists
-        .then(function () { return race.run(r.field, r.winner.code, ms); })  // waits for the 2nd click, then races
-        // the winner's phone shows the prize now, and the minute to come on stage starts
-        .then(function () { return api('/admin/api/winner', { body: { id: r.winner.id, status: 'called' } }).catch(function () {}); })
-        .then(function () { return race.reveal(r.winner, r.tier, true, (r.waitMs || 60000) / 1000); })
-        .then(function (a) {
-          return api('/admin/api/winner', { body: { id: r.winner.id, status: a === 'absent' ? 'absent' : 'won' } }).then(function () {
-            again = a === 'absent';
-            toast(again ? r.winner.code + ' không lên sân khấu sau 1 phút. Quay lại ' + r.tier.name + '…' : 'Đã trao giải: ' + r.winner.code + ' · ' + r.winner.name + ' · ' + r.tier.name);
-          });
-        });
-    }).catch(function (er) { if (race) race.abort(); fail(er); })
-      .then(function () { clearInterval(goTimer); return load(); })
-      .then(function () { if (again && tab === 'draw') setTimeout(start, 900); });   // absent winner: draw the same prize again
+    if (!race || tab !== 'draw') return;
+    if (race.phase() === 'reveal') { if (race.waitingWinner()) race.endCall(); syncGo(); return; }
+    if (!resourcesReady(race) || drawError) return;
+    if (race.waiting()) { race.next(); syncGo(); return; }
+    if (drawRequestInFlight || pendingDraw || drawAttempt || race.busy() || !drawEligible) return;
+    var bytes = new Uint8Array(16); window.crypto.getRandomValues(bytes);
+    rememberDrawAttempt({ requestId: Array.prototype.map.call(bytes, function (b) { return b.toString(16).padStart(2, '0'); }).join(''), tier: drawTier });
+    requestDraw(race, false);
   }
+  function requestDraw(instance, recover) {
+    if (drawRequestInFlight || !drawAttempt) return;
+    drawRequestInFlight = true; drawError = ''; drawLoading(instance);
+    Promise.resolve().then(function () {
+      if (window.YEPSfx) YEPSfx.unlock();
+      return api('/admin/api/draw', { timeout: 20000, body: { tier: drawAttempt.tier, requestId: drawAttempt.requestId } });
+    }).then(function (r) {
+      pendingDraw = r;
+      return finishDraw(instance, r, recover || !!r.replayed);
+    }).catch(function (er) {
+      drawRequestInFlight = false; instance.abort();
+      // A missing response does not mean the server failed to save a winner.
+      // Retrying this exact request key retrieves that result instead of drawing again.
+      if (er && (er.status === 400 || er.status === 409)) rememberDrawAttempt(null);
+      drawError = drawAttempt ? 'Chưa nhận được kết quả từ máy chủ. Bấm “Lấy lại kết quả lượt bốc”; hệ thống sẽ không bốc sang người khác.' : '';
+      fail(er); drawLoading(instance);
+    });
+  }
+
   function fullscreen() { var el = $('#stageBox'); if (!el) return; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(function () {}); else if (document.exitFullscreen) document.exitFullscreen().catch(function () {}); }
   document.addEventListener('keydown', function (e) {
     if (tab !== 'draw' || /INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName)) return;
@@ -416,7 +509,7 @@
         var w = D.winners.find(function (x) { return x.id === b.dataset.id; });
         var msg = b.dataset.st === 'absent' ? 'Đánh vắng mặt cho ' + w.code + ' · ' + w.name + '? Giải ' + w.tierName + ' sẽ được bốc lại; người này vẫn không tham gia các lượt sau.' : 'Đổi ' + w.code + ' · ' + w.name + ' thành đã nhận ' + w.tierName + '?';
         if (!confirm(msg)) return;
-        api('/admin/api/winner', { body: { id: w.id, status: b.dataset.st } }).then(function () { toast('Đã cập nhật'); load(); }).catch(fail);
+        api('/admin/api/winner', { timeout: 20000, body: { id: w.id, status: b.dataset.st } }).then(function () { toast('Đã cập nhật'); load(); }).catch(fail);
       });
     });
   }
@@ -505,7 +598,7 @@
   /* ───────── boot ───────── */
   var reloadT = null;
   function boot() {
-    shell(); go(tab);
+    shell(); if (drawAttempt) tab = 'draw'; go(tab);
     load();
     Y.live(function (st) { ST = st; var dot = $('#liveDot'); if (dot) dot.classList.remove('off'); }, function () { clearTimeout(reloadT); reloadT = setTimeout(function () { if (!(race && race.busy())) load(); }, 300); });
   }

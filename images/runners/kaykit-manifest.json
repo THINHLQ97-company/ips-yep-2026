@@ -1,0 +1,193 @@
+{
+  "revision": "af08a62d3669370ec4636ae6314b38cdcd5dd759",
+  "atlas": {
+    "width": 128,
+    "height": 192,
+    "columns": 6,
+    "rows": 7,
+    "runFrames": 36,
+    "idleFrame": 36
+  },
+  "characters": [
+    {
+      "id": "Rogue",
+      "file": "kaykit-rogue.webp",
+      "sourceIndex": 0,
+      "bib": {
+        "x": 64,
+        "y": 133
+      },
+      "runClip": "Running_A",
+      "idleClip": "Idle_A",
+      "durationMs": 800.000011920929,
+      "sha256": "bffcd3f26ea237f5fb6110bd4563c97c880a0903c0ed8b000841ee4f2a697d3b",
+      "bytes": 163322
+    },
+    {
+      "id": "Barbarian",
+      "file": "kaykit-barbarian.webp",
+      "sourceIndex": 1,
+      "bib": {
+        "x": 64,
+        "y": 133
+      },
+      "runClip": "Running_A",
+      "idleClip": "Idle_A",
+      "durationMs": 800.000011920929,
+      "sha256": "cd8e80240fa562e95fcbce9370aab22f586d797acc757365493ce589f625d84b",
+      "bytes": 220698
+    },
+    {
+      "id": "Knight",
+      "file": "kaykit-knight.webp",
+      "sourceIndex": 2,
+      "bib": {
+        "x": 64,
+        "y": 133
+      },
+      "runClip": "Running_A",
+      "idleClip": "Idle_A",
+      "durationMs": 800.000011920929,
+      "sha256": "9895dfdd3cc12fe0df27c5549b4803142fadb7300f1e2d9ccc17927737a1d393",
+      "bytes": 186700
+    },
+    {
+      "id": "Mage",
+      "file": "kaykit-mage.webp",
+      "sourceIndex": 3,
+      "bib": {
+        "x": 64,
+        "y": 133
+      },
+      "runClip": "Running_A",
+      "idleClip": "Idle_A",
+      "durationMs": 800.000011920929,
+      "sha256": "a9d309908f0831a93b446f873796c0eb81c9dbeb0a2f09d24e1d8ceeab362f60",
+      "bytes": 205006
+    },
+    {
+      "id": "Ranger",
+      "file": "kaykit-ranger.webp",
+      "sourceIndex": 4,
+      "bib": {
+        "x": 64,
+        "y": 133
+      },
+      "runClip": "Running_A",
+      "idleClip": "Idle_A",
+      "durationMs": 800.000011920929,
+      "sha256": "e296c92bce7fb9105c1fa67d616c271bf8b822cc409bc5da9264fd9b28403ed6",
+      "bytes": 192122
+    },
+    {
+      "id": "Druid",
+      "file": "kaykit-druid.webp",
+      "sourceIndex": 5,
+      "bib": {
+        "x": 64,
+        "y": 142
+      },
+      "runClip": "Running_A",
+      "idleClip": "Idle_A",
+      "durationMs": 800.000011920929,
+      "sha256": "d41f2fa0ef5c7f436619776c8ac385a5e70245e26f2bfefa0ca225435656a257",
+      "bytes": 269808
+    },
+    {
+      "id": "Engineer",
+      "file": "kaykit-engineer.webp",
+      "sourceIndex": 6,
+      "bib": {
+        "x": 64,
+        "y": 133
+      },
+      "runClip": "Running_A",
+      "idleClip": "Idle_A",
+      "durationMs": 800.000011920929,
+      "sha256": "fd55f406f2e9b85a4da1cc798506912c6437bea2ea94ea9b8a6c8a92f10e6da5",
+      "bytes": 230460
+    },
+    {
+      "id": "Ninja",
+      "file": "kaykit-ninja.webp",
+      "sourceIndex": 7,
+      "bib": {
+        "x": 64,
+        "y": 133
+      },
+      "runClip": "Running_A",
+      "idleClip": "Idle_A",
+      "durationMs": 800.000011920929,
+      "sha256": "0fa4da855e3728ca25c6cbcf269f861dc4922a35afa7334e5e2011939b253835",
+      "bytes": 211270
+    }
+  ],
+  "sources": [
+    {
+      "path": "assets/kaykit/adventurers-2.0/Characters/gltf/Rogue.glb",
+      "url": "https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/adventurers-2.0/Characters/gltf/Rogue.glb",
+      "sha256": "cae5d9b2f08d53f7b4ab2617d9f42f021c546eb10920455fdcd82a110867fae4",
+      "bytes": 409188
+    },
+    {
+      "path": "assets/kaykit/adventurers-2.0/Characters/gltf/Barbarian.glb",
+      "url": "https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/adventurers-2.0/Characters/gltf/Barbarian.glb",
+      "sha256": "d37824a1d6e8e8af57ef9ae4a87e9271c3986210fbc432fb44670749a577ccac",
+      "bytes": 386648
+    },
+    {
+      "path": "assets/kaykit/adventurers-2.0/Characters/gltf/Knight.glb",
+      "url": "https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/adventurers-2.0/Characters/gltf/Knight.glb",
+      "sha256": "e484370733824a0740683e7f6040aae0d20e5efd4107dde1175d6a2ad7e2f199",
+      "bytes": 341688
+    },
+    {
+      "path": "assets/kaykit/adventurers-2.0/Characters/gltf/Mage.glb",
+      "url": "https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/adventurers-2.0/Characters/gltf/Mage.glb",
+      "sha256": "1f7d891bde50b879c70965f155b7b765b166dc3f8518e5abb86c0002f191a26e",
+      "bytes": 352472
+    },
+    {
+      "path": "assets/kaykit/adventurers-2.0/Characters/gltf/Ranger.glb",
+      "url": "https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/adventurers-2.0/Characters/gltf/Ranger.glb",
+      "sha256": "3a0b0166b9d61d58dcaaa739c3cc0538be46e00d2928dd5cb513d9a41770d2e9",
+      "bytes": 484712
+    },
+    {
+      "path": "assets/kaykit/adventurers-2.0/Characters/gltf/Druid.glb",
+      "url": "https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/adventurers-2.0/Characters/gltf/Druid.glb",
+      "sha256": "43c6141be32f60ef8f1e0e1aed90caf6acd1d88c2fa469ec59d92ff23280c106",
+      "bytes": 465800
+    },
+    {
+      "path": "assets/kaykit/adventurers-2.0/Characters/gltf/Engineer.glb",
+      "url": "https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/adventurers-2.0/Characters/gltf/Engineer.glb",
+      "sha256": "3398a54498a8a6a3babb43ac5f04aa8ae133d35848ed32139ffab097dcf0942a",
+      "bytes": 455468
+    },
+    {
+      "path": "assets/kaykit/mystery-monthly-series-4/8 - February 2024 - Ninja/character/Ninja.glb",
+      "url": "https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/mystery-monthly-series-4/8%20-%20February%202024%20-%20Ninja/character/Ninja.glb",
+      "sha256": "5e7fc34eef2011f4d4cf534acad039f2edc18be42d4542cc7c776a62142129e0",
+      "bytes": 277796
+    },
+    {
+      "path": "assets/kaykit/adventurers-2.0/Animations/gltf/Rig_Medium/Rig_Medium_MovementBasic.glb",
+      "url": "https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/adventurers-2.0/Animations/gltf/Rig_Medium/Rig_Medium_MovementBasic.glb",
+      "sha256": "11422afd50abf7e8c92ea107e2e0bc94abd38023d6d15f55ad580347efbfa29e",
+      "bytes": 689624
+    },
+    {
+      "path": "assets/kaykit/adventurers-2.0/Animations/gltf/Rig_Medium/Rig_Medium_General.glb",
+      "url": "https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/adventurers-2.0/Animations/gltf/Rig_Medium/Rig_Medium_General.glb",
+      "sha256": "5f725c0f745f36078c7238968cd5c04843cbc6260689eb6e7f5e2bbd7ffdd7ad",
+      "bytes": 828240
+    },
+    {
+      "path": "LICENSES/KayKit-CC0-License.txt",
+      "url": "https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/LICENSES/KayKit-CC0-License.txt",
+      "sha256": "9f02357d1a4fdd7c6ed69eac5f4bf2171e34971c89d60e905af10a8db6bcc6e5",
+      "bytes": 1718
+    }
+  ]
+}

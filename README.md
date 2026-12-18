@@ -110,8 +110,8 @@ floors, votes and explicit leader/tie cues. Six normal entries use one row;
 eight entries or long names/teams use two rows. Card and tower numbers match.
 Tower height stays bounded even at very high vote counts.
 
-The race uses eight recolored CC0 Quaternius skinned human sprites with the
-library's authored run/idle clips, number bibs and upright perspective billboards.
+The race uses eight distinct CC0 KayKit humans (Rogue, Barbarian, Knight, Mage,
+Ranger, Druid, Engineer, Ninja) with authored Running_A / Idle_A clips, number bibs and upright perspective billboards.
 It adds no runtime renderer/CDN/dependency. Eight small Canvas2D billboards draw
 only the current authored frame; decoded sheets are reused from idle/qualification.
 Their feet project onto the perspective road while their bodies remain upright.
@@ -124,7 +124,9 @@ podium holds its current pose during the race; its idle motion resumes afterward
 The existing qualifying, countdown,
 award and server-selected winner flow stays in place; finished runners stop and
 reduced-motion uses the idle frame. Source/license and offline regeneration:
-[images/runners/SOURCE.md](images/runners/SOURCE.md).
+[images/runners/KAYKIT-SOURCE.md](images/runners/KAYKIT-SOURCE.md).
+Current KayKit evidence: [eight distinct characters](docs/verification/kaykit8-contact.webp)
+and [the actual running screen](docs/verification/kaykit8-race.webp).
 
 Verification: `npm test` and `node --check js/stage.js`. For the Chromium layout
 and animation regressions, use an installed Playwright module:
@@ -155,3 +157,52 @@ reduced-motion modes, including `called` → `won` and the 60-second call-up car
 Headless frame timings vary in this shared workspace; controlled comparisons did
 not demonstrate a consistent frame-rate gain, so 60 FPS on event hardware remains
 unverified.
+
+Bình chọn hỗ trợ tối đa 50 tiết mục. Các tòa nhà nằm sát nhau trên một hàng,
+tên tiết mục/đội nằm ngay dưới đúng tòa, không dùng khung thẻ lớn. Mỗi trang tối đa
+8 tiết mục (4 khi tên/đội rất dài), tự chuyển sau 15 giây; các nút trước/sau và
+tạm dừng dùng được bằng bàn phím. Chế độ giảm chuyển động mặc định tạm dừng.
+Thang hiển thị chuẩn dành 400 px cho 15 tầng (290 px khi cần chỗ cho tên rất dài),
+giữ nguyên giữa các trang và chỉ thu nhỏ nếu số tầng vượt mức này; đây không phải
+giới hạn phiếu bầu. Chân tòa và nhãn dùng vùng phía dưới màn hình. Chiều cao và
+dấu dẫn đầu được tính trên toàn danh sách, giữ nguyên trang khi phiếu cập nhật.
+Ảnh review: [7 đội, tầng cao hơn](docs/verification/vote-seven-tall.webp), dùng
+250 phiếu giả lập để minh họa, không phải kết quả thật.
+
+### Chuẩn bị đường đua và phục hồi khi trình diễn lỗi
+
+- Tám nhân vật KayKit khác nhau được render sẵn thành WebP, tổng **1.679.386 byte**
+  (khoảng 1,68 MB; bản Quaternius cũ 773.450 byte). Không tải GLB, Three.js hay
+  thư viện/CDN ở runtime. Atlas được tải song song và dùng cache ảnh hiện có.
+- Thanh tiến độ ngay dưới sân khấu tính cả tải/giải mã ảnh, chuẩn bị đủ **296
+  khung hình** và vẽ khởi động. Chỉ đạt 100% khi hoàn tất; nút bốc, Space và API
+  của renderer đều chặn chạy trước trạng thái sẵn sàng. Công việc chuẩn bị nhường
+  luồng giữa các nhóm khung hình để dashboard vẫn phản hồi.
+- Tải lỗi/quá hạn có nút **Tải lại nhân vật**, không tự bốc sau khi tải xong.
+  Có timeout cho tài nguyên/chuẩn bị và watchdog cho vòng loại/đường đua; lỗi
+  callback canvas/âm thanh sẽ reject Promise và dọn trạng thái bận.
+- Người trúng đã được máy chủ lưu trước animation. Nếu trình diễn gián đoạn,
+  **Công bố kết quả đã bốc** dùng lại đúng người đó, không POST bốc lần nữa,
+  không tự đánh dấu vắng mặt. Thẻ công bố vẫn có thời hạn 60 giây và BTC phải
+  xác nhận Trao giải/Vắng mặt.
+- API bốc/công bố/trao giải có thời hạn chờ 20 giây. Mỗi lượt có khóa ngẫu nhiên
+  `requestId`, lưu kèm kết quả trên máy chủ và giữ trong sessionStorage của tab.
+  Nếu mất phản hồi hoặc reload cùng tab, **Lấy lại kết quả lượt bốc** gửi lại
+  đúng khóa để lấy người đã lưu (không chạy lại animation, không chọn người khác).
+  Khóa được kiểm tra trước điều kiện còn giải/còn người. Quyết định trao/vắng
+  đã bấm cũng được giữ để chỉ thử lại đúng quyết định khi API lỗi. Không tự
+  retry thao tác ghi; BTC bấm phục hồi. Sau khi xác nhận thành công mới xóa khóa.
+  Cần triển khai frontend và server cùng phiên bản để có bảo vệ này.
+- Rời tab sẽ hủy chuẩn bị và giải phóng các frame đã tạo. Không giữ dev server
+  hay stack kiểm thử nền sau khi kiểm chứng.
+
+Kiểm thử thực với renderer: `test/race-readiness.test.js` bao gồm cold load,
+503 rồi retry, lỗi vẽ khung hình đầu, công bố cùng mã thắng, watchdog mất RAF
+và abort; `test/draw-loading.test.js` kiểm tra điều kiện bốc/nhấn trùng/callback cũ.
+`test/draw-idempotency.test.js` kiểm tra retry đồng thời/mất response/persistence
+qua restart; `test/draw-network-recovery.test.js` kiểm tra API timeout và reload.
+Chạy đầy đủ browser tests bằng:
+
+```sh
+YEP_PLAYWRIGHT_MODULE=/path/to/node_modules/playwright node --test --test-concurrency=1
+```

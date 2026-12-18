@@ -315,6 +315,8 @@ async function admin(req, res, url) {
         ['visualPreset', 'backgroundPreset'].some(k => own(k) && !['legacy', 'official'].includes(b[k])) ||
         ['__proto__', 'prototype', 'constructor', 'appearanceBackgrounds'].some(own))
       return send(res, 400, { error: 'Cài đặt giao diện không hợp lệ.' });
+    if (own('performances') && (!Array.isArray(b.performances) || b.performances.length > 50 || b.performances.some(x => !x || typeof x !== 'object' || Array.isArray(x))))
+      return send(res, 400, { error: 'Danh sách tối đa 50 tiết mục.' });
     const target = b.backgroundPreset || b.visualPreset || s.visualPreset;
     for (const k of ['eventName', 'theme', 'themeVi', 'eventDate', 'venue']) if (k in b) s[k] = str(b[k], 120);
     if ('themeRevealAt' in b) {
@@ -329,7 +331,7 @@ async function admin(req, res, url) {
     for (const k of ['bg', 'bgM', 'bgStage']) if (own(k)) s.appearanceBackgrounds[target][k] = isUpload(b[k]) ? b[k] : '';
     if (own('visualPreset')) s.visualPreset = b.visualPreset;
     resolveAppearance(s);
-    if (Array.isArray(b.performances)) s.performances = b.performances.slice(0, 8).map((x, i) => ({ id: str(x.id, 40) || 'p' + token(4), name: str(x.name, 80) || 'Tiết mục ' + (i + 1), team: str(x.team, 80), color: isColor(x.color) ? x.color : '#ffc928' }));
+    if (Array.isArray(b.performances)) s.performances = b.performances.map((x, i) => ({ id: str(x.id, 40) || 'p' + token(4), name: str(x.name, 80) || 'Tiết mục ' + (i + 1), team: str(x.team, 80), color: isColor(x.color) ? x.color : '#ffc928' }));
     if (Array.isArray(b.prizes)) s.prizes = b.prizes.slice(0, 20).map((x) => ({ id: str(x.id, 40) || 'z' + token(4), name: str(x.name, 60) || 'Giải', item: str(x.item, 80), count: Math.max(1, Math.min(500, parseInt(x.count, 10) || 1)),
       art: ARTS.includes(x.art) ? x.art : 'gift', color: isColor(x.color) ? x.color : '#ffc928', img: isUpload(x.img) ? x.img : '' }));
     store.audit('lưu cài đặt', 'BTC', Object.keys(b).join(', '));
@@ -348,7 +350,18 @@ async function admin(req, res, url) {
   }
   // Lucky draw: the server picks the winner and 7 more codes for the race, before any animation.
   if (p === '/admin/api/draw' && req.method === 'POST') {
-    const b = await readJson(req), tier = db.settings.prizes.find((t) => t.id === b.tier);
+    const b = await readJson(req);
+    const hasRequestId = Object.hasOwn(b, 'requestId');
+    if (hasRequestId && (typeof b.requestId !== 'string' || !/^[a-f0-9]{32}$/.test(b.requestId)))
+      return send(res, 400, { error: 'Mã yêu cầu bốc thăm không hợp lệ.' });
+    // Keep lookup and insertion synchronous: retries must reuse even an exhausted or removed tier.
+    const previous = hasRequestId && db.winners.find((w) => w.drawRequestId === b.requestId);
+    if (previous) {
+      if (previous.tier !== b.tier) return send(res, 409, { error: 'Mã yêu cầu đã dùng cho giải khác.' });
+      const tier = db.settings.prizes.find((t) => t.id === previous.tier) || { id: previous.tier, name: previous.tierName, item: previous.item };
+      return send(res, 200, { winner: previous, tier, field: [previous.code], wall: [previous.code], poolSize: 0, waitMs: WAIT_MS, replayed: true });
+    }
+    const tier = db.settings.prizes.find((t) => t.id === b.tier);
     if (!tier) return send(res, 400, { error: 'Vui lòng chọn giải.' });
     if (db.winners.filter((w) => w.tier === tier.id && w.status === 'won').length >= tier.count) return send(res, 409, { error: 'Giải này đã trao đủ.' });
     const out = new Set(db.winners.map((w) => w.attendeeId));
@@ -360,6 +373,7 @@ async function admin(req, res, url) {
     const field = [w, ...others.slice(0, 7)].map((a) => a.code);
     for (let i = field.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [field[i], field[j]] = [field[j], field[i]]; }
     const row = { id: token(9), attendeeId: w.id, code: w.code, name: w.name, title: w.title || '', dept: deptOf(w), type: w.type, tier: tier.id, tierName: tier.name, item: tier.item, at: now(), status: 'won' };
+    if (hasRequestId) row.drawRequestId = b.requestId;
     db.winners.push(row);
     store.audit('bốc thăm', 'BTC', `${tier.name}: ${w.code} ${w.name} (trong ${pool.length} người)`);
     changed(true);

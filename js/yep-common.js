@@ -26,9 +26,19 @@
     var o = { method: opt.method || (opt.body !== undefined ? 'POST' : 'GET'), headers: {}, credentials: 'same-origin' };
     if (opt.body instanceof Blob) { o.body = opt.body; o.headers['Content-Type'] = opt.body.type; }
     else if (opt.body !== undefined) { o.body = JSON.stringify(opt.body); o.headers['Content-Type'] = 'application/json'; }
-    return fetch(path, o).then(function (r) {
+    var controller = opt.timeout && window.AbortController ? new AbortController() : null;
+    if (controller) o.signal = controller.signal;
+    var request = fetch(path, o).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw { status: r.status, error: d.error || 'Có lỗi, vui lòng thử lại.' }; return d; });
     }, function () { throw { status: 0, error: 'Mất kết nối mạng, vui lòng thử lại.' }; });
+    if (!opt.timeout) return request;
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () {
+        if (controller) controller.abort();
+        reject({ status: 0, error: 'Máy chủ phản hồi quá lâu. Vui lòng kiểm tra kết nối và thử lại.' });
+      }, opt.timeout);
+      request.then(function (value) { clearTimeout(timer); resolve(value); }, function (error) { clearTimeout(timer); reject(error); });
+    });
   }
 
   /* live status over SSE, with a polling fallback */
