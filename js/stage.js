@@ -23,8 +23,8 @@
       '<div class="st-title"><div class="eyebrow"><span class="logo-chip"><img src="/images/ips-logo-color.png" alt="IPS · Hơn cả dịch vụ"></span><span data-k="event">IPS Year End Party 2026</span></div>' +
       '<h1>Tiết mục nào đang dẫn lối?</h1><p data-k="rule">Mỗi 10 phiếu bầu xây thêm một tầng. Tòa cao nhất được thắp biểu tượng IPS.</p></div>' +
       '<div class="st-qr st-glass"><div class="q" data-k="qr"></div><div><b>Quét để bình chọn</b><span data-k="open">Cổng bình chọn đang đóng</span><div class="big" data-k="total">0</div><span>phiếu đã bầu</span></div></div>' +
-      '<div class="scene"><div class="world' + (Y.reduce ? '' : ' sway') + '" data-k="world"><div class="ground"></div></div></div>';
-    var world = stage.querySelector('[data-k=world]'), key = '', qrUrl = '', prev = {};
+      '<div class="scene"><div class="world" data-k="world"><div class="ground"></div></div></div><div class="vote-cards" data-k="cards"></div>';
+    var world = stage.querySelector('[data-k=world]'), key = null, qrUrl = '', prev = {};
     return function update(st) {
       setBg(stage, st.bgStage, st.visualPreset);
       stage.querySelector('[data-k=event]').textContent = st.eventName || 'IPS Year End Party 2026';
@@ -37,28 +37,39 @@
       var k = P.map(function (p) { return p.id + p.name + p.team + p.color; }).join('|');
       if (k !== key) {
         key = k;
-        var n = Math.max(P.length, 1), w = Math.min(190, Math.floor(1100 / n) - 40);
-        world.style.setProperty('--gap', Math.max(36, Math.min(110, 700 / n)) + 'px');
-        world.innerHTML = '<div class="ground"></div>' + (P.length ? P.map(function (p) {
+        var n = Math.max(P.length, 1), w = Math.min(150, Math.floor(1400 / n) - 48);
+        var dense = n > 6 || P.some(function (p) { return (p.name || '').length + (p.team || '').length > 85; });
+        stage.classList.toggle('vote-dense', dense);
+        stage.querySelector('[data-k=cards]').style.setProperty('--cols', dense ? Math.ceil(n / 2) : n);
+        stage.querySelector('[data-k=cards]').innerHTML = P.map(function (p, i) {
+          return '<article class="vote-card" style="--c:' + esc(p.color) + '"><div class="card-index">Tiết mục ' + (i + 1) + '<strong class="leader-cue">Đồng dẫn đầu</strong></div><b>' + esc(p.name) + '</b><span class="team">' + esc(p.team) + '</span><div class="vote-stats"><em>0 tầng</em><small class="vc">0 phiếu bầu</small></div></article>';
+        }).join('');
+        world.style.setProperty('--gap', '0px');
+        world.style.setProperty('--count', n);
+        world.innerHTML = '<div class="ground"></div>' + (P.length ? P.map(function (p, i) {
           return '<div class="tw3 shade" data-p="' + esc(p.id) + '" style="--c:' + esc(p.color) + ';--w:' + w + 'px;--h:60px">' +
             '<div class="beam"></div><div class="mark"></div>' +
             '<div class="cub"><i class="bk"></i><i class="lf"></i><i class="rt"></i><i class="tp"></i><i class="fr"></i></div>' +
-            '<div class="lab"><b>' + esc(p.name) + '</b><span>' + esc(p.team) + '</span><br><em>0 tầng</em><small class="vc">0 phiếu bầu</small></div></div>';
+            '<div class="tower-index">' + (i + 1) + '</div></div>';
         }).join('') : '');
         if (!P.length) world.insertAdjacentHTML('beforeend', '<div class="st-empty st-glass">Chưa có tiết mục</div>');
       }
       // every `votesPerFloor` votes build one floor; the floor in progress grows vote by vote.
       // Floor height shrinks as towers get taller so the tallest one always fits the screen.
-      var votes = st.votes || {}, max = 0, vpf = Math.max(1, +st.votesPerFloor || 10), MAXH = 230, LOBBY = 34;
+      var votes = st.votes || {}, max = 0, vpf = Math.max(1, +st.votesPerFloor || 10), MAXH = stage.classList.contains('vote-dense') ? 135 : 250, LOBBY = 34;
       P.forEach(function (p) { max = Math.max(max, votes[p.id] || 0); });
-      var fh = Math.max(6, Math.min(28, MAXH / Math.max(1, Math.ceil(max / vpf))));
+      var fh = Math.min(28, MAXH / Math.max(1, Math.ceil(max / vpf)));
       world.style.setProperty('--fh', fh.toFixed(2) + 'px');
-      Array.prototype.forEach.call(world.querySelectorAll('.tw3'), function (t) {
+      var cards = stage.querySelector('[data-k=cards]').children;
+      var tied = P.filter(function (p) { return (votes[p.id] || 0) === max; }).length > 1;
+      Array.prototype.forEach.call(world.querySelectorAll('.tw3'), function (t, i) {
         var id = t.dataset.p, v = votes[id] || 0, floors = Math.floor(v / vpf), h = LOBBY + (v / vpf) * fh;
         t.style.setProperty('--h', h.toFixed(1) + 'px');
         t.classList.toggle('lead', max > 0 && v === max);
-        t.querySelector('em').textContent = floors + ' tầng';
-        t.querySelector('.vc').textContent = v + ' phiếu bầu';
+        cards[i].classList.toggle('lead', max > 0 && v === max);
+        cards[i].querySelector('.leader-cue').textContent = tied ? 'Đồng dẫn đầu' : 'Dẫn đầu';
+        cards[i].querySelector('em').textContent = floors + ' tầng';
+        cards[i].querySelector('.vc').textContent = v + ' phiếu bầu';
         if (prev[id] !== undefined && floors > prev[id]) { t.classList.remove('bump'); void t.offsetWidth; t.classList.add('bump'); }
         prev[id] = floors;
       });
@@ -101,7 +112,7 @@
     var q = function (k) { return stage.querySelector('[data-k=' + k + ']'); };
     var road = q('road'), podium = q('podium'), hint = q('hint'), wall = q('wall'), zone = stage.querySelector('.race-zone');
     var leaders = q('leaders'), nextBtn = q('next'), cd = q('cd'), snd = q('snd');
-    var running = false, waiting = null, phase = '', clock = null, endNow = null;
+    var running = false, waiting = null, phase = '', clock = null, endNow = null, laneNodes = [], startLine, finishLine, finishGate;
     function title(r, h) { q('round').textContent = r; q('h1').textContent = h; }
     function sndLabel() { snd.innerHTML = (SFX.enabled ? SPK_ON : SPK_OFF) + (SFX.enabled ? 'Âm thanh: bật' : 'Âm thanh: tắt'); snd.classList.toggle('off', !SFX.enabled); }
     snd.addEventListener('click', function (e) { e.stopPropagation(); SFX.toggle(); sndLabel(); });
@@ -115,8 +126,10 @@
       road.style.marginLeft = (-(n * LANE) / 2 + 100) + 'px';
       road.innerHTML = '<div class="start-line"></div><div class="finish"></div><div class="gate"><div class="post"><i></i></div></div>' + codes.map(function (c, i) {
         return '<div class="lane" style="left:' + (i * LANE) + 'px;--c:' + Y.PALETTE[i % Y.PALETTE.length] + '"><div class="trail"></div>' +
-          '<div class="runner"><div class="shadow"></div><div class="stand"><div class="chip">' + esc(c) + '</div></div></div></div>';
+          '<div class="runner" aria-label="Người chạy mã ' + esc(c) + '"><div class="shadow"></div><div class="stand"><div class="human" style="--sprite:url(/images/runners/run-' + (i % 8) + '.webp);--phase:-' + (i * 0.109).toFixed(3) + 's"><div class="sprite-sheet" aria-hidden="true"></div><span class="bib">' + esc(c) + '</span></div></div></div></div>';
       }).join('');
+      laneNodes = Array.prototype.slice.call(road.querySelectorAll('.lane'));
+      startLine = road.querySelector('.start-line'); finishLine = road.querySelector('.finish'); finishGate = road.querySelector('.gate');
       place(0, codes.map(function () { return 0; }));
     }
     /* Draw the road with the camera `cam` px down the track; d[i] = distance run by runner i.
@@ -124,17 +137,17 @@
     function place(cam, d) {
       var y = function (world) { return world + cam - (LEN - VIEW); };   // world y -> y on the drawn plane
       var startY = y(LEN - START);
-      road.style.backgroundPosition = '0 0, 0 ' + cam.toFixed(1) + 'px, 0 0';
-      var sl = road.querySelector('.start-line'); sl.style.top = startY + 'px'; sl.style.bottom = 'auto'; sl.style.display = startY > VIEW ? 'none' : '';
-      var fy = y(FINISH), fin = road.querySelector('.finish'), gate = road.querySelector('.gate');
-      fin.style.top = fy + 'px'; fin.style.display = fy < -40 ? 'none' : '';
-      gate.style.top = y(FINISH - 60) + 'px'; gate.style.display = fy < -40 ? 'none' : '';
-      Array.prototype.forEach.call(road.querySelectorAll('.lane'), function (l, i) {
+      road.style.setProperty('--grid-scroll', (cam % 160).toFixed(1) + 'px');
+      var sl = startLine; sl.style.transform = 'translate3d(0,' + startY.toFixed(1) + 'px,0)'; sl.style.display = startY > VIEW ? 'none' : '';
+      var fy = y(FINISH), fin = finishLine, gate = finishGate;
+      fin.style.transform = 'translate3d(0,' + fy.toFixed(1) + 'px,0)'; fin.style.display = fy < -40 ? 'none' : '';
+      gate.style.transform = 'translate3d(0,' + y(FINISH - 60).toFixed(1) + 'px,0)'; gate.style.display = fy < -40 ? 'none' : '';
+      laneNodes.forEach(function (l, i) {
         var ry = y(LEN - START - (d[i] || 0)), r = l.firstChild.nextSibling, tr = l.firstChild;
-        r.style.transform = 'translateY(' + ry.toFixed(1) + 'px)';
+        r.style.transform = 'translate3d(0,' + ry.toFixed(1) + 'px,0)';
         r.style.visibility = ry > VIEW - 10 || ry < 0 ? 'hidden' : 'visible';
         var bottom = Math.min(startY, VIEW), top = Math.max(0, ry);
-        tr.style.top = top.toFixed(1) + 'px'; tr.style.bottom = 'auto'; tr.style.height = Math.max(0, bottom - top).toFixed(1) + 'px';
+        tr.style.transform = 'translate3d(0,' + top.toFixed(1) + 'px,0) scaleY(' + (Math.max(0, bottom - top) / VIEW).toFixed(5) + ')';
       });
     }
     return {
@@ -234,23 +247,25 @@
           setTimeout(function () {
             runners.forEach(function (r) { r.classList.add('bob'); });
             SFX.startDrums();
-            var t0 = performance.now(), crossed = false;
+            var t0 = performance.now(), crossed = false, lastFrame = t0;
             (function frame(now) {
-              var el = now - t0, best = 0, pos = [];
+              var el = now - t0, best = 0, pos = [], dt = Math.max(0, now - lastFrame);
+              lastFrame = now;
               var dist = [];
               R.forEach(function (r, i) {
                 var f = r.p(Math.min(1, el / r.T)), d = f * D;
                 pos.push({ i: i, f: f }); dist.push(d);
+                if (el >= r.T) runners[i].classList.remove('bob');
                 best = Math.max(best, d);
               });
               // camera follows the leader (kept ~800px up the road); the IPS symbol stays far away until the final stretch
               var want = Math.max(0, Math.min(LEN - FINISH - 1100, best + START - 600));
-              cam += (want - cam) * 0.08;
+              cam += (want - cam) * (1 - Math.exp(-dt / 180));
               place(cam, dist);
               SFX.setTempo(el / ms);
               if (now - lastBoard > 160) {
                 lastBoard = now;
-                pos.sort(function (a, b) { return b.f - a.f; });
+                pos.sort(function (a, b) { return b.f - a.f || R[a.i].T - R[b.i].T; });
                 runners.forEach(function (r) { r.classList.remove('lead'); }); runners[pos[0].i].classList.add('lead');
                 ol.innerHTML = pos.slice(0, 3).map(function (p, k) { return '<li style="--c:' + Y.PALETTE[p.i % Y.PALETTE.length] + '"><i>' + (k + 1) + '</i><span>' + esc(R[p.i].code) + '</span></li>'; }).join('');
               }

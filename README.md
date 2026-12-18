@@ -101,4 +101,43 @@ Dashboard → **Giao diện & sự kiện** → chọn **Giao diện cũ** (tiê
 
 Mục **Ảnh nền · Đang áp dụng** luôn sửa bộ đã áp dụng, kể cả khi selector đang có lựa chọn chưa lưu. Upload/reset chỉ đổi đúng slot của bộ đó; upload đang chạy giữ preset đích ban đầu khi đổi giao diện giữa chừng. Thay đổi thông tin chưa lưu được bảo vệ khỏi refresh dữ liệu khi upload hoàn tất. Chuyển qua lại giữ ảnh của mỗi bộ, reset một slot không ảnh hưởng bộ còn lại. API admin hiện có nhận `visualPreset` để chuyển; gửi thêm `backgroundPreset` để nhắm đích upload/reset, không chuyển giao diện đang áp dụng. URL nền chỉ nhận `/uploads/[\w.-]+`; URL ngoài/data không được dùng. API public chỉ trả `visualPreset` và bộ `bg/bgM/bgStage` hiệu lực; admin nhận cả hai bộ. Ba trường nền cũ luôn được đồng bộ theo preset áp dụng để tương thích client cũ. JSON và PostgreSQL JSONB dùng chung normalize/lưu dữ liệu.
 
-Kiểm tra local: `npm test` (node:test, server tích hợp dùng DATA_DIR tạm và vô hiệu hóa cấu hình DB; PostgreSQL dùng mock Pool, không kết nối DB thật). Chưa có bằng chứng visual bằng browser do môi trường thiếu libglib2; cần kiểm tra thủ công desktop/mobile và sân khấu 1600×900 khi có trình duyệt phù hợp.
+Kiểm tra local: `npm test` (node:test, server tích hợp dùng DATA_DIR tạm và vô hiệu hóa cấu hình DB; PostgreSQL dùng mock Pool, không kết nối DB thật). Hồi quy giao diện sân khấu đã được kiểm tra bằng Chromium ở 1600×900 với fixture tách biệt; cách bật browser test ở mục Stage UI bên dưới. Đây không phải xác nhận UAT trên màn hình LED hoặc beta đang triển khai.
+
+### Stage UI: voting labels and human race
+
+Voting labels sit in fixed screen-space cards, with full wrapping names/teams,
+floors, votes and explicit leader/tie cues. Six normal entries use one row;
+eight entries or long names/teams use two rows. Card and tower numbers match.
+Tower height stays bounded even at very high vote counts.
+
+The race uses eight recolored CC0 Quaternius skinned human sprites with the
+library's authored run/idle clips, number bibs and upright perspective billboards.
+It adds no runtime renderer/CDN/dependency. Sprite frames, trail length, grid
+scrolling and track markers update with transforms; camera smoothing uses elapsed
+time rather than frame count. The existing qualifying, countdown,
+award and server-selected winner flow stays in place; finished runners stop and
+reduced-motion uses the idle frame. Source/license and offline regeneration:
+[images/runners/SOURCE.md](images/runners/SOURCE.md).
+
+Verification: `npm test` and `node --check js/stage.js`. For the Chromium layout
+and animation regressions, use an installed Playwright module:
+
+```sh
+YEP_PLAYWRIGHT_MODULE=/path/to/node_modules/playwright npm test
+# Optional screenshot output directory (must already exist):
+YEP_PLAYWRIGHT_MODULE=/path/to/node_modules/playwright YEP_STAGE_SCREENSHOTS=/tmp npm test
+```
+
+The browser regression serves static frontend fixtures on loopback, checks
+0/1/6/8 entries, supplied Vietnamese names, 80-character names/teams, zero/tied/
+varying/high votes, safe card bounds, escaped updates, eight bibs, unclipped
+sprite frames, idle/run/stop/reduced-motion and the supplied winner. It closes
+its browser and server; no separate app/backend stack is started. Without the
+Playwright variable, that browser test is explicitly skipped.
+
+Local fixture evidence: [readable voting screen](docs/verification/vote-readable.webp),
+[eight human runners at the start](docs/verification/race-human-idle.webp), and
+[running animation](docs/verification/race-human-running.webp). These are browser
+captures of the actual screen/admin pages with intercepted fixture APIs, not a
+production/beta deployment. Headless frame timings vary in this shared workspace;
+60 FPS on the event's playback hardware has not been verified.

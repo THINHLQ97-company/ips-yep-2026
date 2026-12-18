@@ -49,14 +49,6 @@
 .cub .tp { left: 0; right: 0; top: calc(var(--d) / -2); height: var(--d); transform: rotateX(90deg); background: var(--c5); box-shadow: inset 0 0 0 6px rgba(255,255,255,.35); }
 .cub .bk { inset: 0; transform: translateZ(calc(var(--d) / -2)); background: var(--c4); }
 .shade { --c1: color-mix(in srgb, var(--c) 80%, #fff); --c2: color-mix(in srgb, var(--c) 62%, #061436); --c3: color-mix(in srgb, var(--c) 42%, #061436); --c4: color-mix(in srgb, var(--c) 26%, #061436); --c5: color-mix(in srgb, var(--c) 60%, #fff); }
-.tw3 .lab { position: absolute; left: 50%; bottom: calc(var(--h) + 128px); transform: translateX(-50%) rotateY(calc(var(--ry, -20deg) * -1)) rotateX(9deg); text-align: center; white-space: nowrap; transition: bottom 1.3s cubic-bezier(.2,.8,.2,1); }
-.world.sway .tw3 .lab { animation: unsway 14s ease-in-out infinite alternate; }
-@keyframes unsway { from { transform: translateX(-50%) rotateY(26deg) rotateX(9deg); } to { transform: translateX(-50%) rotateY(12deg) rotateX(9deg); } }
-.tw3 .lab b { display: block; font-size: 28px; line-height: 34px; font-weight: 700; text-shadow: 0 4px 16px rgba(0,0,0,.6); }
-.tw3 .lab span { font-family: Barlow, sans-serif; font-size: 19px; color: rgba(255,255,255,.85); }
-.tw3 .lab .vc { display: block; margin-top: 6px; font-family: Barlow, sans-serif; font-size: 17px; font-weight: 600; color: rgba(255,255,255,.9); text-shadow: 0 2px 8px rgba(0,0,0,.6); }
-.tw3 .lab em { display: inline-block; margin-top: 8px; padding: 4px 14px; border-radius: 999px; font-style: normal; font-size: 18px; font-weight: 700; background: rgba(9,22,56,.6); border: 1.5px solid var(--c); color: #fff; }
-.tw3.lead .lab em { background: #ffc928; border-color: #ffc928; color: #1d1500; }
 /* leader: a beam and the spinning IPS symbol above the roof */
 .tw3 .beam { position: absolute; left: 50%; bottom: var(--h); width: 220px; height: 420px; transform: translateX(-50%); opacity: 0; transition: opacity .6s, bottom 1.3s cubic-bezier(.2,.8,.2,1);
   background: radial-gradient(60% 100% at 50% 100%, rgba(255,214,90,.55), rgba(255,201,40,0) 70%); filter: blur(4px); pointer-events: none; }
@@ -91,24 +83,19 @@
   transform-style: preserve-3d; transform: rotateX(var(--tilt)); transition: opacity .7s;
   background:
     linear-gradient(90deg, rgba(63,184,255,.9) 0 6px, transparent 6px calc(100% - 6px), rgba(237,28,36,.9) calc(100% - 6px)),
-    repeating-linear-gradient(0deg, rgba(255,255,255,.07) 0 2px, transparent 2px 160px),
     linear-gradient(180deg, rgba(24,73,169,.35), rgba(6,20,54,.88) 30%, rgba(6,20,54,.92)); }
+.road::before { content: ''; position: absolute; inset: -160px 0 0; background: repeating-linear-gradient(0deg, rgba(255,255,255,.07) 0 2px, transparent 2px 160px); transform: translate3d(0,var(--grid-scroll, 0px),0); pointer-events: none; }
 .road::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 118px, rgba(255,255,255,.22) 118px 120px); pointer-events: none; }
 .lane { position: absolute; top: 0; bottom: 0; width: 120px; transform-style: preserve-3d; }
-.trail { position: absolute; left: 34px; right: 34px; top: 0; height: 0; border-radius: 999px 999px 0 0; background: linear-gradient(180deg, var(--c), rgba(255,255,255,0)); box-shadow: 0 0 26px var(--c); opacity: .85; }
+.trail { position: absolute; left: 34px; right: 34px; top: 0; height: var(--len, 2600px); transform-origin: 50% 0; transform: scaleY(0); border-radius: 999px 999px 0 0; background: linear-gradient(180deg, var(--c), rgba(255,255,255,0)); box-shadow: 0 0 26px var(--c); opacity: .65; }
 .runner { position: absolute; left: 60px; top: 0; width: 0; height: 0; transform-style: preserve-3d; }
 .runner .stand { position: absolute; left: 0; bottom: 0; transform-origin: 50% 100%; transform: translateX(-50%) rotateX(calc(var(--tilt) * -1)); display: flex; flex-direction: column; align-items: center; }
-.runner .chip { min-width: 96px; padding: 8px 10px; border-radius: 14px; text-align: center; font: 800 30px/1 Unbounded, Poppins, sans-serif; color: #061436; background: var(--c);
-  box-shadow: 0 9px 0 color-mix(in srgb, var(--c) 55%, #000), 0 18px 34px rgba(0,0,0,.5); }
 .runner .shadow { position: absolute; left: -44px; top: -14px; width: 88px; height: 28px; border-radius: 50%; background: rgba(0,0,0,.5); filter: blur(7px); }
-.runner.bob .stand { animation: bob .3s ease-in-out infinite alternate; }
-@keyframes bob { to { transform: translateX(-50%) rotateX(calc(var(--tilt) * -1)) translateY(-10px); } }
-.runner.lead .chip { box-shadow: 0 9px 0 color-mix(in srgb, var(--c) 55%, #000), 0 0 0 4px #fff, 0 0 40px var(--c); }
-.start-line, .finish { position: absolute; left: 0; right: 0; height: 40px; }
+.start-line, .finish { position: absolute; left: 0; right: 0; top: 0; height: 40px; }
 .start-line { background: rgba(255,255,255,.55); height: 6px; }
 .finish { height: 40px; box-shadow: 0 0 40px rgba(255,255,255,.6); background-image: linear-gradient(90deg, #fff 50%, #061436 50%), linear-gradient(90deg, #061436 50%, #fff 50%); background-size: 80px 20px, 80px 20px; background-position: 0 0, 0 20px; background-repeat: repeat-x; }
 /* the IPS symbol stands far away at the end of the road */
-.gate { position: absolute; left: 50%; top: 200px; width: 0; height: 0; transform-style: preserve-3d; }
+.gate { position: absolute; left: 50%; top: 0; width: 0; height: 0; transform-style: preserve-3d; }
 .gate .post { position: absolute; left: 0; bottom: 0; transform-origin: 50% 100%; transform: translateX(-50%) rotateX(calc(var(--tilt) * -1)); width: 280px; height: 430px; display: grid; place-items: center; }
 .gate .post::before { content: ''; position: absolute; inset: -80px; background: radial-gradient(closest-side, rgba(255,214,120,.6), rgba(63,184,255,.3) 55%, transparent 75%); filter: blur(10px); }
 .gate .post i { position: relative; width: 230px; height: 356px; background: url(../images/ips-mark.png) center / contain no-repeat; filter: drop-shadow(0 0 24px #fff) drop-shadow(0 0 60px rgba(63,184,255,.9)); animation: gateGlow 2.4s ease-in-out infinite alternate; }
@@ -165,7 +152,7 @@
 .rv-card .acts button.ghost { background: rgba(255,255,255,.1); border: 2px solid rgba(255,255,255,.5); }
 .conf { position: absolute; top: -30px; width: 14px; height: 22px; z-index: 21; animation: fall linear forwards; }
 @keyframes fall { to { transform: translateY(1000px) rotate(720deg); } }
-@media (prefers-reduced-motion: reduce) { .gate .post i, .world.sway, .world.sway .tw3 .lab, .iso, .tw3 .mark, .runner.bob .stand, .reveal .rv-card, .next-step, .countdown span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .gate .post i, .world.sway, .iso, .tw3 .mark, .runner.bob .stand, .reveal .rv-card, .next-step, .countdown span { animation: none; } }
 
 /* Keep runtime headings within the KV quiet region and clear of the QR. */
 [data-visual-preset="official"] .st-title { left: 3%; top: 4%; width: 67%; box-sizing: border-box; overflow-wrap: anywhere; }
@@ -175,6 +162,7 @@
 [data-visual-preset="official"] .st-qr { right: 3%; top: 4%; max-width: 25%; box-sizing: border-box; }
 [data-visual-preset="official"] .st-qr .q { flex-shrink: 0; width: 100px; height: 100px; }
 [data-visual-preset="official"] .st-qr b { font-size: 18px; line-height: 1.2; }
+
 
 .cu-clock { position: relative; width: 210px; height: 210px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .cu-clock svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
@@ -203,3 +191,46 @@
 .rv-card.urgent .cu-clock b { color: #ff7a7a; }
 .rv-card.done .cu-clock { opacity: .5; }
 .next-step:disabled { background: #8a93a6; animation: none; cursor: not-allowed; }
+
+/* Screen-space voting cards: no perspective, clipping or truncated names. */
+.vote-cards { position: absolute; left: 50px; right: 50px; bottom: 28px; display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); gap: 14px; z-index: 4; }
+.vote-card { min-width: 0; min-height: 235px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 9px; border: 2px solid var(--c); border-radius: 16px; background: rgba(4,15,39,.96); box-shadow: 0 10px 30px #0005; overflow-wrap: anywhere; text-align: left; }
+.vote-card .card-index { font: 700 17px/1.3 Barlow, sans-serif; color: var(--c); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.vote-card b { font: 700 25px/1.35 Poppins, sans-serif; text-wrap: balance; }
+.vote-card .team { font: 500 21px/1.3 Barlow, sans-serif; color: #e3ecff; }
+.vote-stats { margin-top: auto; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font: 700 20px/1.3 Barlow, sans-serif; }
+.vote-stats em { font-style: normal; color: var(--c); }
+.vote-stats .vc { font-size: inherit; color: #fff; }
+.leader-cue { display: none; border-radius: 5px; background: #ffda64; color: #18223a; padding: 2px 5px; font-size: 14px; }
+.vote-card.lead .leader-cue { display: inline-block; }
+.vote-card.lead { border-color: #ffda64; }
+.scene { top: 240px; bottom: 300px; perspective-origin: 50% 50%; }
+.world { padding: 0 50px 40px; transform: rotateX(-8deg); gap: 0; justify-content: space-around; }
+.tw3 { flex: 0 0 var(--w); --d: 60px; }
+.ground { bottom: 40px; height: 280px; }
+.tower-index { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%) translateZ(40px); border: 2px solid var(--c); background: #061436; border-radius: 50%; width: 32px; height: 32px; display: grid; place-items: center; font: 700 20px Barlow,sans-serif; }
+.vote-dense .scene { bottom: 410px; }
+.vote-dense .vote-card { min-height: 190px; gap: 5px; padding: 12px 16px; }
+.vote-dense .vote-card b { font-size: 20px; line-height: 1.35; }
+.vote-dense .vote-card .team { font-size: 18px; line-height: 1.2; }
+.vote-dense .vote-stats { font-size: 18px; }
+.vote-dense .vote-cards { gap: 10px; }
+/* Pre-rendered Quaternius skinned human, authored 36-frame run + idle frame. */
+.runner .stand { width: 128px; height: 192px; }
+.human { position: relative; width: 128px; height: 192px; overflow: hidden; }
+.sprite-sheet { position: absolute; inset: 0 auto 0 0; width: 4736px; height: 192px; background: var(--sprite) no-repeat; transform: translate3d(-4608px, 0, 0); }
+.runner.bob .stand { animation: none; }
+.runner.bob .sprite-sheet { animation: human-run .875s steps(36) infinite; animation-delay: var(--phase); will-change: transform; }
+@keyframes human-run { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-4608px, 0, 0); } }
+.bib { position: absolute; left: 43px; top: 66px; width: 42px; min-height: 24px; box-sizing: border-box; padding: 3px 1px; border-radius: 3px; background: #fff; color: #07152e; border: 3px solid var(--c); text-align: center; font: 800 14px/1 Barlow,sans-serif; box-shadow: 0 1px 3px #0006; }
+.runner.bob .bib { animation: bib-stride .4375s ease-in-out infinite alternate; animation-delay: var(--phase); }
+@keyframes bib-stride { to { transform: translateY(-3px) rotate(-3deg); } }
+.runner.bob .shadow { animation: stride-shadow .4375s ease-in-out infinite alternate; animation-delay: var(--phase); }
+@keyframes stride-shadow { to { transform: scale(.82); opacity: .65; } }
+.runner.lead .bib { box-shadow: 0 0 0 2px #fff, 0 0 12px var(--c); }
+@media (prefers-reduced-motion: reduce) { .runner.bob .sprite-sheet, .runner.bob .bib, .runner.bob .shadow { animation: none; } }
+
+.tw3 .mark { height: 60px; bottom: calc(var(--h) + 10px); }
+.tw3 .beam { height: 180px; }
+.vote-dense .tw3 .mark { height: 40px; }
+
