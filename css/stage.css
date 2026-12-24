@@ -195,6 +195,18 @@
 .rv-card.urgent .cu-clock .fg { stroke: #ed1c24; filter: drop-shadow(0 0 12px rgba(237,28,36,.8)); }
 .rv-card.urgent .cu-clock b { color: #ff7a7a; }
 .rv-card.done .cu-clock { opacity: .5; }
+/* prize picker on the stage: only in full screen (the dashboard shows its own chips), hidden during a draw */
+.tier-bar { position: absolute; right: 36px; top: 34px; z-index: 9; display: none; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 760px; }
+.stage-box:fullscreen .tier-bar { display: flex; }
+.tier-bar.lock { display: none !important; }
+.tier-bar .tb { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px 8px 8px; border: 0; border-radius: 999px; cursor: pointer; font: 600 15px Poppins, sans-serif; color: #fff;
+  background: rgba(9,22,56,.62); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.22); backdrop-filter: blur(8px); }
+.tier-bar .tb i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 13px Poppins, sans-serif; font-style: normal; color: #061436; background: var(--c); }
+.tier-bar .tb span { font-weight: 500; color: rgba(255,255,255,.7); }
+.tier-bar .tb.on { background: rgba(255,255,255,.95); color: #061436; box-shadow: 0 0 0 3px var(--c), 0 8px 22px -8px var(--c); }
+.tier-bar .tb.on span { color: #3b4a6b; }
+.tier-bar .tb.done { opacity: .5; }
+.tier-bar .tb-hint { flex-basis: 100%; text-align: right; font: 500 13px Poppins, sans-serif; color: rgba(255,255,255,.6); }
 .next-step:disabled { background: #8a93a6; animation: none; cursor: not-allowed; }
 
 /* One compact skyline; labels stay in the same column as their tower. */

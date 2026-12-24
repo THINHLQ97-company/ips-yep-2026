@@ -335,7 +335,9 @@
     }
     if (!drawRequestInFlight && !pendingDraw && !race.busy()) { race.setTier(t, left, D.settings); race.idle(sample(pool, 8).map(function (a) { return a.code; })); }
     $('#tiers').innerHTML = T.slice().reverse().map(function (x) { return '<button class="chip' + (x.id === drawTier ? ' on' : '') + (won(x.id) >= x.count ? ' done' : '') + '" data-t="' + esc(x.id) + '" style="--c:' + esc(x.color) + '"><i></i>' + esc(x.name) + ' · ' + won(x.id) + '/' + x.count + '</button>'; }).join('');
-    $$('#tiers .chip').forEach(function (b) { b.addEventListener('click', function () { if (drawRequestInFlight || pendingDraw || drawAttempt || race.busy()) return; drawTier = b.dataset.t; vDraw(m, false); }); });
+    $$('#tiers .chip').forEach(function (b) { b.addEventListener('click', function () { pickTier(b.dataset.t); }); });
+    // the same picker inside the stage, for full screen
+    if (race.setTiers) race.setTiers(T.slice().reverse().map(function (x) { return { id: x.id, name: x.name, item: x.item, color: x.color, won: won(x.id), count: x.count }; }), drawTier, pickTier, tierLocked());
     syncGo();
     $('#poolInfo').innerHTML = pool.length + ' người còn trong vòng quay. <a href="#pool" data-pool>Xem danh sách quay số →</a>';
     $('#poolInfo [data-pool]').addEventListener('click', function (e) { e.preventDefault(); go('pool'); });
@@ -349,6 +351,7 @@
   var goTimer = null;
   function syncGo() {
     var b = $('#goBtn'); if (!b || !race) return;
+    if (race.lockTiers) race.lockTiers(tierLocked());   // hide the stage prize picker while a draw runs
     if (race.phase() === 'reveal') { var on = race.waitingWinner(); b.textContent = on ? 'Kết thúc 1 phút ngay (Space)' : 'Chờ xác nhận trao giải'; b.disabled = !on; return; }
     if (!resourcesReady(race) || drawError) { b.textContent = 'Đang chuẩn bị nhân vật…'; b.disabled = true; return; }
     if (race.waiting()) { b.textContent = 'Vào đường đua (Space)'; b.disabled = false; return; }
@@ -420,11 +423,23 @@
     });
   }
 
+  /* switching prizes: the dashboard chips, the picker on the stage (full screen), ← → and the number keys */
+  function tierLocked() { return !!(drawRequestInFlight || pendingDraw || drawAttempt || (race && race.busy())); }
+  function pickTier(id) {
+    if (tierLocked() || !D.settings.prizes.some(function (t) { return t.id === id; })) return;
+    if (id !== drawTier) { drawTier = id; vDraw($('#main'), false); }
+  }
+  function stepTier(d) {
+    var list = D.settings.prizes.slice().reverse(), i = list.findIndex(function (t) { return t.id === drawTier; });
+    if (list.length) pickTier(list[(i + d + list.length) % list.length].id);
+  }
   function fullscreen() { var el = $('#stageBox'); if (!el) return; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(function () {}); else if (document.exitFullscreen) document.exitFullscreen().catch(function () {}); }
   document.addEventListener('keydown', function (e) {
     if (tab !== 'draw' || /INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName)) return;
     if (e.code === 'Space') { e.preventDefault(); start(); }
     if (e.key === 'f' || e.key === 'F') fullscreen();
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); stepTier(e.key === 'ArrowRight' ? 1 : -1); }
+    if (/^[1-9]$/.test(e.key)) { var list = D.settings.prizes.slice().reverse(); if (list[+e.key - 1]) pickTier(list[+e.key - 1].id); }
   });
 
   /* Who is still in the draw, and who left it and why: prize won, or drawn but did not come on stage within the minute. */

@@ -135,6 +135,7 @@
       '<div class="race-hint" data-k="hint">Ai sẽ chạm biểu tượng IPS đầu tiên?</div>' +
       '<button type="button" class="next-step" data-k="next">Vào đường đua</button>' +
       '<div class="countdown" data-k="cd"></div>' +
+      '<div class="tier-bar" data-k="tierbar"></div>' +
       '<button type="button" class="sound-btn" data-k="snd"></button>';
     var q = function (k) { return stage.querySelector('[data-k=' + k + ']'); };
     var road = q('road'), podium = q('podium'), hint = q('hint'), wall = q('wall'), zone = stage.querySelector('.race-zone');
@@ -377,6 +378,20 @@
         disposed = true; preparationToken++; resourceListeners = []; stopOperation();
         sheets.forEach(closeFrames);
       },
+      /* prize picker inside the stage, shown in full screen so the BTC can switch prizes without leaving it.
+         list: [{ id, name, item, color, won, count }]; pick(id) is called on a click; locked hides it during a draw. */
+      setTiers: function (list, cur, pick, locked) {
+        var bar = q('tierbar');
+        bar.classList.toggle('lock', !!locked);
+        bar.innerHTML = list.map(function (x, i) {
+          return '<button type="button" class="tb' + (x.id === cur ? ' on' : '') + (x.won >= x.count ? ' done' : '') + '" data-t="' + esc(x.id) + '" style="--c:' + esc(x.color) + '">' +
+            '<i>' + (i + 1) + '</i><b>' + esc(x.name) + '</b><span>' + esc(x.won) + '/' + esc(x.count) + '</span></button>';
+        }).join('') + '<span class="tb-hint">← → hoặc phím số để đổi giải</span>';
+        Array.prototype.forEach.call(bar.querySelectorAll('[data-t]'), function (b) {
+          b.addEventListener('click', function (e) { e.stopPropagation(); if (!bar.classList.contains('lock')) pick(b.dataset.t); });
+        });
+      },
+      lockTiers: function (on) { q('tierbar').classList.toggle('lock', !!on); },
       setTier: function (t, left, st) { setBg(stage, st && st.bgStage, st && st.visualPreset); podium.innerHTML = podiumHTML(t, left); buildSlabs(podium); },
       idle: function (codes) {
         if (running) return;
